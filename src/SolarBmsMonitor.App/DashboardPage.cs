@@ -32,6 +32,16 @@ public sealed class DashboardPage : ContentPage
         db = (SqliteBatteryRepository)repository;
         ble = (AndroidBleMonitorService)service;
         db.RawDays = Preferences.Get("days", 2);
+        // WebView 66 can use the GPU texture limit instead of the viewport as
+        // its bitmap size when recording a hardware canvas on Android 9.
+        browser.HandlerChanged += (_, _) =>
+        {
+            if (!OperatingSystem.IsAndroidVersionAtLeast(29)
+                && browser.Handler?.PlatformView is Android.Webkit.WebView native)
+            {
+                native.SetLayerType(Android.Views.LayerType.Software, null);
+            }
+        };
         Content = browser;
         browser.Navigating += Navigate;
         browser.Navigated += async (_, e) =>

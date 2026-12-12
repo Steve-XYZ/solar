@@ -176,6 +176,7 @@ path {
 }
 .dial strong {
   justify-content: center;
+  font-size: 2.1rem;
   font-size: clamp(2rem, 9vw, 3.6rem);
   line-height: 1.23;
   letter-spacing: -0.055em;
@@ -298,6 +299,7 @@ nav {
   display: flex;
   background: var(--panel);
   border-top: 1px solid var(--line);
+  padding: 7px 1% 8px;
   padding: 7px 1% max(8px, env(safe-area-inset-bottom));
   z-index: 3;
 }
@@ -360,7 +362,10 @@ input[type="number"] {
 }
 #heat {
   display: grid;
-  grid-template-columns: repeat(12, 1fr);
+  grid-template-columns: repeat(12, minmax(44px, 1fr));
+  grid-template-rows: repeat(7, 44px);
+  grid-auto-flow: column;
+  overflow-x: auto;
   gap: 4px;
 }
 #heat button,
@@ -408,5 +413,15 @@ input[type="number"] {
   #cellList .meter {
     order: 5;
     flex-basis: 100%;
+  }
+}
+@supports not (font-size: clamp(1rem, 2vw, 2rem)) {
+  #bars i + i,
+  #distribution i + i,
+  .matrixCell + .matrixCell {
+    margin-left: 3px;
+  }
+  .line > * + * {
+    margin-left: 6px;
   }
 }

@@ -661,7 +661,7 @@ function historyData(data) {
   $("distribution").setAttribute("aria-label", "00 a 23 h");
   let dayKeys = Array.from({ length: 84 }, (_, i) => {
     let d = new Date(today);
-    d.setDate(d.getDate() - 83 + i);
+    d.setDate(d.getDate() - 7 * Math.floor(i / 7) - 6 + (i % 7));
     return d;
   });
   $("heat").innerHTML = dayKeys
@@ -670,6 +670,8 @@ function historyData(data) {
       return (
         '<button aria-label="' +
         d.toLocaleDateString("es") +
+        " " +
+        kwh(o) +
         '" style="background:' +
         (o == null ? "var(--line)" : "var(--blue)") +
         ";opacity:" +
