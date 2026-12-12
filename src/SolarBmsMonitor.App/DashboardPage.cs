@@ -56,7 +56,12 @@ public sealed class DashboardPage : ContentPage
             if (bounds.Width > 0 && bounds.Height > 0 && AbsoluteLayout.GetLayoutBounds(browser) != bounds)
                 AbsoluteLayout.SetLayoutBounds(browser, bounds);
         }
-        AbsoluteLayout.SetLayoutBounds(browser, new Rect(0, 0, 1, 1));
+        // Starting at one pixel makes WebView 66 retain a 4x page zoom after resize.
+        var display = DeviceDisplay.MainDisplayInfo;
+        AbsoluteLayout.SetLayoutBounds(
+            browser,
+            new Rect(0, 0, display.Width / display.Density, display.Height / display.Density)
+        );
         viewport.SizeChanged += Resize;
         viewport.Loaded += (_, _) =>
         {
@@ -76,26 +81,6 @@ public sealed class DashboardPage : ContentPage
         viewport.Children.Add(browser);
         Content = viewport;
         browser.Navigating += Navigate;
-        browser.Navigated += async (_, e) =>
-        {
-            if (ready || e.Result != WebNavigationResult.Success)
-                return;
-            ready = true;
-            await RenderAsync();
-            try
-            {
-                var start = Environment.TickCount64;
-                await vm.LoadCacheAsync();
-                await RenderAsync();
-                if (vm.Snapshot != null)
-                    cacheMs = Environment.TickCount64 - start;
-                await vm.ResumeAsync();
-            }
-            catch (Exception error)
-            {
-                await ErrorAsync(error);
-            }
-        };
         vm.PropertyChanged += (_, e) =>
         {
             if (e.PropertyName == nameof(vm.Snapshot) || e.PropertyName == nameof(vm.IsConnected))
@@ -122,6 +107,16 @@ public sealed class DashboardPage : ContentPage
                         )
                         .Replace("/*js*/", await ReadAsync("solar.js"), StringComparison.Ordinal),
                 };
+                // A local HTML document may not raise Navigated on older WebViews.
+                // Start the cache read immediately and retry delivery on the UI timer.
+                ready = true;
+                var start = Environment.TickCount64;
+                await vm.LoadCacheAsync();
+                await RenderAsync();
+                if (vm.Snapshot != null)
+                    cacheMs = Environment.TickCount64 - start;
+                if (!vm.Suspended)
+                    await vm.ResumeAsync();
             }
             catch (Exception e)
             {
@@ -196,7 +191,7 @@ public sealed class DashboardPage : ContentPage
                 metrics = ble.Metrics(),
                 rssi = vm.SelectedDevice?.Rssi,
             };
-            await ScriptAsync($"live({JsonSerializer.Serialize(payload)})");
+            await ScriptAsync($"if (typeof live === 'function') live({JsonSerializer.Serialize(payload)})");
             if (publish > 0 && vm.IsConnected && publish != measured)
             {
                 renderMs = Environment.TickCount64 - publish;
@@ -213,7 +208,7 @@ public sealed class DashboardPage : ContentPage
         }
         catch (Exception e)
         {
-            System.Diagnostics.Debug.WriteLine(e);
+            global::Android.Util.Log.Warn("SolarPanel", e.GetType().Name + " " + e.StackTrace);
         }
         finally
         {
@@ -274,7 +269,7 @@ public sealed class DashboardPage : ContentPage
     {
         if (!e.Url.StartsWith("solar:", StringComparison.Ordinal))
         {
-            e.Cancel = ready;
+            e.Cancel = !e.Url.StartsWith("file:///android_asset/", StringComparison.Ordinal) && e.Url != "about:blank";
             return;
         }
         e.Cancel = true;
