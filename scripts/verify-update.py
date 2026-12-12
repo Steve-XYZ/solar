@@ -37,7 +37,7 @@ def inspect(path):
 def verify_symbols(symbols):
     for method in ("MauiApplication_n_1onCreate", "MauiAppCompatActivity_n_1onCreate"):
         if not re.search(r" T Java_\w+_" + method + r"(?:__\w+)?$", symbols, re.MULTILINE):
-            raise ValueError(f"Falta el método nativo de inicio {method}")
+            raise ValueError(f"Missing native startup method {method}")
 
 
 def verify_startup(path, abis):
@@ -52,18 +52,18 @@ def verify_startup(path, abis):
 
 def verify(previous, candidate):
     if previous.name != "com.stevexyz.solarbmsmonitor" or previous.name != candidate.name:
-        raise ValueError("El identificador de aplicación no coincide")
+        raise ValueError("Application ID mismatch")
     if not previous.certificates or previous.certificates != candidate.certificates:
-        raise ValueError("Firma distinta. Recupere la clave original. No desinstale Solar.")
+        raise ValueError("Signing certificate mismatch. Recover the original key and keep Solar installed.")
     if previous.version >= candidate.version:
-        raise ValueError("Incremente ApplicationVersion antes de distribuir el APK")
+        raise ValueError("Increase ApplicationVersion before distributing the APK")
     if not previous.abis or not previous.abis <= candidate.abis or candidate.minimum > previous.minimum:
-        raise ValueError("El APK excluye dispositivos que admitía el anterior")
+        raise ValueError("The APK drops support for previously compatible devices")
 
 
 if __name__ == "__main__":
     if len(sys.argv) != 3:
-        sys.exit("verify-update.py anterior.apk nuevo.apk")
+        sys.exit("verify-update.py previous.apk candidate.apk")
     old, new = map(inspect, sys.argv[1:])
     try:
         verify_startup(sys.argv[2], new.abis)

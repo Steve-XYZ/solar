@@ -1,51 +1,44 @@
-# Validación segura en hardware
+# Hardware validation
 
-## Preparación
+Use an authorized phone and battery under normal operating conditions. Never force a hazardous condition to generate a sample. Leave additional queries disabled.
 
-1. Cierre BMS-TOOL por completo y desactive cualquier otra integración BLE. El BMS puede tolerar una sola conexión estable.
-2. Encienda la MUST LP16-24300 y confirme que sus protecciones físicas funcionan independientemente de la app.
-3. Use un teléfono autorizado, cargado y cerca de la batería. No trabaje mientras se modifican cables o protecciones.
+## Prepare the test
 
-## Captura GATT
+1. Close BMS-TOOL completely and disable other BLE integrations. The BMS may support only one stable connection.
+2. Confirm that the MUST LP16-24300 is operating normally and that its physical protection works independently of Solar.
+3. Use a charged phone close to the battery. Avoid testing during wiring or protection changes.
 
-1. Abra **Conectar**, conceda “Dispositivos cercanos” y escanee.
-2. Confirme nombre `PC-*`, RSSI y MAC/identificador disponible.
-3. Conecte una sola vez; espere el descubrimiento.
-4. En **Sistema → Perfil GATT y tramas**, exporte JSON con servicios, características, propiedades, descriptores, MTU, timestamps y errores.
-5. Verifique que FFF1 expone Notify/Indicate + 2902 y FFF2 expone un write type. Si no, no consulte telemetría.
+## Capture the GATT profile
 
-## Captura de telemetría
+1. Tap **Conectar**, grant Nearby Devices access and scan.
+2. Check the `PC-*` name, RSSI and available MAC address or identifier.
+3. Connect once and wait for discovery.
+4. In **Sistema → Perfil GATT y tramas**, export JSON containing services, characteristics, properties, descriptors, MTU, timestamps and errors.
+5. Check FFF1 for Notify or Indicate and descriptor 2902. FFF2 must support a write type. Stop before requesting telemetry if any check fails.
 
-1. Con el canal verificado, active captura diagnóstica y pulse una vez **Actualizar lectura**.
-2. Exporte el JSON inmediatamente.
-3. Desconecte y cierre la app.
-4. Abra BMS-TOOL por separado y anote SOC, SOH, voltaje, corriente, Ah, ciclos, ocho celdas y temperaturas con timestamp.
-5. Repita en reposo, carga conocida y descarga conocida. Nunca fuerce una condición insegura para generar una muestra.
-6. Compare raw → valor y confirme signo, escala, conteo y orden. Anonimice MAC y número de serie antes de convertir capturas en fixtures versionados.
+## Compare readings
 
-No declarar soporte completo hasta que al menos las tres condiciones produzcan frames válidos y valores coherentes, incluidas exactamente ocho celdas.
+1. After verifying the channel, enable diagnostic capture and tap **Actualizar lectura** once.
+2. Export the JSON immediately.
+3. Disconnect and close Solar.
+4. Open BMS-TOOL separately. Record the time, SOC, SOH, voltage, current, Ah, cycle count, all eight cell voltages and temperatures.
+5. Repeat at idle, during known charging and during known discharge.
+6. Compare raw fields with decoded values. Verify sign, scale, count and order. Remove MAC addresses and serial numbers before committing a capture as a fixture.
 
-## Ante timeout o bloqueo BLE
+Require valid frames, consistent values and exactly eight cells under all three conditions before claiming full support. Check full capacity at offset 13 and design capacity at 17, ideally when they differ. Verify all six temperature positions, including absent readings.
 
-1. No pulse conectar repetidamente. La app limita tres intentos y aplica enfriamiento.
-2. Desconecte desde la app y espere 15–30 s.
-3. Cierre tanto la app como BMS-TOOL.
-4. Si el BMS continúa ocupado, siga únicamente el procedimiento normal del fabricante para apagar/encender la interfaz o batería. No envíe reset ni comandos de control desde esta app.
-5. Vuelva a abrir una sola aplicación y conserve el log del fallo.
+## Recover from a timeout
 
-## Evidencia aún pendiente
+1. Avoid repeated taps. Solar limits attempts to three and applies a cooldown.
+2. Disconnect in Solar and wait 15–30 seconds.
+3. Close both Solar and BMS-TOOL.
+4. If the BMS remains busy, follow only the manufacturer's normal procedure for restarting the interface or battery. Never send reset or control commands from Solar.
+5. Reopen one app and retain the failure log.
 
-- Arranque real del APK en teléfono.
-- Permisos en Android 12+ y Android 11 o anterior.
-- Repetición de conectar/desconectar sin recursos abiertos.
-- Perfil GATT y MTU de LP16-24300.
-- Frames de 8S y comparación completa con BMS-TOOL.
-- Comportamiento tras salir a segundo plano.
+## Remaining acceptance checks
 
-## Aceptación de la versión 3
-
-- Usar solo equipos y batería autorizados en operación normal. Mantener las consultas adicionales desactivadas. Verificar la capacidad completa en 13 y la de diseño en 17, idealmente con valores diferentes, y los seis índices térmicos incluso si faltan valores.
-- Medir desde apertura hasta datos guardados, desde CCCD hasta sistema y desde recepción hasta presentación. Guardar p50/p95/p99, frecuencia, errores y cobertura. Comparar con la versión anterior en el mismo teléfono. Usar trazado de fotogramas de Android para verificar fluidez.
-- Probar permisos denegados y revocados, Bluetooth apagado y restaurado, salida de alcance, cancelación y reconexión voluntaria. Confirmar ausencia de sesiones duplicadas y de integración entre enlaces.
-- Probar Inicio, bloqueo, Doze y retorno con servicio apagado y encendido. Confirmar notificación y detención. Finalizar proceso, reiniciar, comprobar la marca de datos anteriores y verificar energía solo hasta el último lote confirmado.
-- Registrar una sesión de 24 horas. Anotar teléfono, versión, temperatura del teléfono, ahorro energético, uso de memoria y disco, pausas y cobertura. Validar exportación y recuperación en un dispositivo de prueba con copias descartables.
+- **Installation and radio.** Launch the signed ARM64 APK on a phone. Check permission handling on Android 12 and later and Android 11 and earlier. Verify the LP16-24300 GATT profile, negotiated MTU and 8S frames against BMS-TOOL.
+- **Performance.** Measure launch to cached display, CCCD readiness to system data, and response receipt to display. Record p50, p95, p99, frequency, errors and coverage. Compare versions on the same phone. Use Android frame tracing to check smoothness.
+- **Connection lifecycle.** Repeat connect and disconnect. Check resource cleanup, permission denial and revocation, Bluetooth off and on, range loss, cancellation and opt-in reconnection. Check for duplicate sessions or energy integration across connections.
+- **Background lifecycle.** Test Home, lock, Doze and resume with the service both disabled and enabled. Check the notification and stop control. Terminate and restart the process. Verify stale readings and energy through the last committed batch.
+- **Endurance and recovery.** Monitor for 24 hours. Record the phone model, OS and app versions, phone temperature, battery saver settings, memory, disk usage, pauses and coverage. Test export and recovery on a test device using disposable backups.

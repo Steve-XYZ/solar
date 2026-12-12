@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # The previous APK is the trust anchor. Never substitute a rebuild of that version.
 set -euo pipefail
-previous=$(realpath "${1:?Indique el último APK distribuido}")
+previous=$(realpath "${1:?Supply the path to the last distributed APK}")
 test -f "$previous"
 cd "$(dirname "$0")/.."
 app=src/SolarBmsMonitor.App

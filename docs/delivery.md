@@ -1,63 +1,65 @@
-# Solar Master 3.0 · informe de entrega
+# Solar Master 3.0 delivery report
 
-> **APK 3.0.0 retirado.** Faltan métodos JNI de inicio en el paquete ARM64. Instala [3.0.1 sobre la versión anterior](updates.md) sin desinstalar. El informe que sigue documenta la entrega original.
-Base a2581ca de master. Paquete com.stevexyz.solarbmsmonitor, versión 3.0.0 (5), mínimo Android 8.0, objetivo API 36. La validación física sigue abierta. No utilizar para decisiones de protección eléctrica.
+> **The original 3.0.0 ARM64 APK is withdrawn.** It lacks JNI startup methods. [Install 3.0.1 over the previous version](updates.md) to preserve your data. This report records the original 3.0.0 delivery.
 
-## Cambios
+Base commit `a2581ca` on `master`. Android package `com.stevexyz.solarbmsmonitor`, version 3.0.0 (5), minimum Android 8.0, target API 36. Physical validation remains open. Do not rely on this app for electrical protection decisions.
 
-- Cuatro vistas en español, temas claro y oscuro, lectura guardada sin conexión, estado del enlace, curva instantánea, barra por celda, temperaturas con huecos, sesiones y calendario. Se conserva el acceso al escáner, perfil GATT y diagnóstico.
-- El bucle de 5 s se reemplazó por planificación monotónica. Hay publicación de sistema independiente, señales de actualización manual agrupadas, reintentos limitados y servicio opcional de dispositivo conectado. El transporte sigue verificando el perfil BLE y solo solicita 0A00 y 0A02.
-- SQLite local con cola acotada, escritura transaccional, archivo multinivel, conservación de datos anteriores, copia y restauración con confirmación, exportación CSV y JSON. Se contabiliza cada par válido de potencia y se separan cruces por cero y cambios de sesión.
-- Cálculo de horas con reserva y carga reciente, referencia histórica, estimación de carga, escenarios CC/CA, tasas de cobertura, diferencias entre celdas y avisos explicables. El archivo de energía describe solo el lado de batería.
-- La [arquitectura](architecture.md) explica la elección de Canvas local en MAUI para tiempo, inspección, escalas, extremos y huecos. La [matriz de protocolo](protocol-discovery.md) indica la procedencia, conversión y estado de cada campo.
+## What changed
 
-| Resumen | Energía | Celdas | Sistema |
+- Four Spanish screens in light and dark themes show cached readings, connection state, live power, individual cell bars, temperatures with missing readings, sessions and a calendar. Native scanner, GATT profile and diagnostic pages remain available.
+- A monotonic scheduler replaced the five-second loop. System updates publish independently. The transport consolidates manual refreshes, limits retries, supports an optional connected-device service, verifies the BLE profile and requests only `0A00` and `0A02`.
+- Local SQLite storage uses a bounded queue, transactional batches and multiple archive resolutions. It preserves older data, offers backup, confirmed restore and CSV/JSON export, and integrates consecutive power readings through zero crossings. Integration stops at session boundaries and excessive gaps.
+- The app estimates runtime and charge completion using reserve, recent load and historical patterns. It offers DC and AC scenarios, coverage metrics, cell comparisons and explainable advisories. Energy figures describe the battery side only.
+
+The [architecture guide](architecture.md) explains the local Canvas renderer, time axes, inspection, scaling, extrema and gaps. The [protocol matrix](protocol-discovery.md) records each field's source, conversion and verification status.
+
+| Overview | Energy | Cells | System |
 |---|---|---|---|
-| ![Resumen](qa/solar3/resumen.png) | ![Energía](qa/solar3/energia-dark.png) | ![Celdas](qa/solar3/celdas.png) | ![Sistema](qa/solar3/sistema-dark.png) |
+| ![Overview](qa/solar3/resumen.png) | ![Energy](qa/solar3/energia-dark.png) | ![Cells](qa/solar3/celdas.png) | ![System](qa/solar3/sistema-dark.png) |
 
-Reproducción de interfaz en Chromium, datos sintéticos. [Ambos temas y estado desconectado](../design-qa.md).
+Chromium replay uses synthetic data. See [both themes and the disconnected state](../design-qa.md).
 
-## Evidencia cuantitativa
+## Measurements
 
-Linux x64, SDK .NET 10.0.405, MAUI Android 10, JDK 21. Ejecución Release de ReplayTests con SOLAR_BENCH=1. La base de ensayo contiene 129.600 filas separadas por un minuto durante 90 días, ocho celdas, dos temperaturas y potencia variable. La migración inicial tardó 8.156 ms. Las consultas siguientes usan la mediana de siete repeticiones y miden lectura y materialización en el host. Los valores varían con la carga del equipo.
+The Release run of `ReplayTests` used `SOLAR_BENCH=1` on Linux x64, .NET SDK 10.0.405, MAUI Android 10 and JDK 21. The database contained 129,600 rows at one-minute intervals over 90 days, eight cells, two temperatures and variable power. Initial migration took 8,156 ms. The table gives median host read and materialization times over seven repetitions. Host load affects these results.
 
-| Medición | Resultado |
+| Query | Result |
 |---|---:|
-| Consulta con límite anterior de 1.000 originales en la misma base | 16,48 ms por 1.000 filas, solo 16 h 39 min |
-| 1 h / 6 h | 0,97 / 4,38 ms |
-| 24 h / 7 d | 8,99 / 27,69 ms |
-| 30 d / 90 d | 8,99 / 21,10 ms |
-| Todo el histórico | 8,43 ms, representadas las 129.600 filas |
+| Previous 1,000-row limit on the same database | 16.48 ms for 1,000 rows covering only 16 h 39 min |
+| 1 h / 6 h | 0.97 / 4.38 ms |
+| 24 h / 7 days | 8.99 / 27.69 ms |
+| 30 / 90 days | 8.99 / 21.10 ms |
+| Lifetime | 8.43 ms representing all 129,600 rows |
 
-La referencia anterior reproduce la consulta limitada en el repositorio migrado. No es una comparación entre APK en teléfono. La primera prueba con minutos para 30 días dio 227,41 ms. Pasar a cuartos de hora redujo la mediana a 14,46 ms en la repetición inmediata. No se ha medido el tiempo total desde un toque hasta el repintado en Android.
+The baseline recreates the limited query on the migrated repository. No phone APK comparison was performed. The first 30-day run with minute buckets took 227.41 ms. Switching to 15-minute buckets reduced the median to 14.46 ms on the immediate rerun. End-to-end Android tap-to-redraw time remains unmeasured.
 
-En el ensayo determinista, las respuestas de sistema y celdas duran 120 y 180 ms simulados. El esquema anterior necesitaría 300 ms para la primera publicación y 5,3 s entre publicaciones, unas 16.301 al día. La implementación nueva ejecutó 86.400 lecturas de sistema y 28.800 de celdas en un día virtual. Publicaría el primer sistema al completar los primeros 120 ms, sin esperar las celdas. Es un modelo temporal. No acredita rendimiento de radio, latencia física ni estabilidad durante 24 horas reales.
+The deterministic model assigns 120 ms to a system response and 180 ms to a cell response. The old loop would take 300 ms to publish the first reading and 5.3 seconds between updates, about 16,301 updates per day. The new scheduler executed 86,400 system reads and 28,800 cell reads in a virtual day. The first system reading could publish at 120 ms. These simulated times do not establish radio performance, physical latency or 24-hour stability.
 
-## Verificación
+## Verification
 
-- El punto de partida superó 59 pruebas. La suite ampliada superó 73, incluidas tramas de referencia, CRC, fragmentos, sensores ausentes, latencia variable, cancelación de inicialización, sesiones, huecos, cruces, copia, restauración, migración repetible, conservación y previsión.
-- Restore y revisión de dependencias transitivas. Debug x86_64 y Release arm64. Análisis integrado y comprobación de formato. Se incluyen comandos en [README](../README.md).
-- El APK de prueba Release utiliza firma local Android Debug. No se aportó una clave de distribución. No se probó una actualización sobre una instalación firmada por el propietario. El APK se compiló sin AOT ni recorte para evitar eliminar miembros usados por reflexión en SQLite y JSON.
-- SHA-256 del APK arm64-v8a firmado con la clave de prueba y verificado con apksigner v2/v3 `dc6e5c9e4a6993b641975b7788e298737145d0fec06daeabf2e32e45c5d30624`.
-- El ensayo de Chromium comprobó las cuatro vistas, navegación y desplazamiento, dos temas, controles de escala, inspección, calculadora y estados parciales. La revisión independiente detectó y ayudó a corregir el mapeo de sensores, la reutilización de lecturas, la espera de escrituras antes de hacer copias y problemas de presentación.
+- The baseline passed 59 tests. The expanded suite passed 73, covering reference frames, CRCs, fragmentation, missing sensors, variable latency, canceled initialization, sessions, gaps, zero crossings, backup, restore, repeatable migration, retention and forecasting.
+- Checks included restore, transitive dependency review, Debug x86_64 and Release ARM64 builds, static analysis and formatting. See the [README](../README.md) for current commands.
+- The Release test APK used a local Android Debug certificate. No distribution key was available. Upgrading an owner-signed installation was untested. The build disabled AOT and trimming to preserve members accessed through SQLite and JSON reflection.
+- The withdrawn 3.0.0 APK passed `apksigner` v2/v3 verification. Its SHA-256 was `dc6e5c9e4a6993b641975b7788e298737145d0fec06daeabf2e32e45c5d30624`. See the [3.0.1 verification](updates.md) for the replacement.
+- Chromium replay exercised all four screens, navigation, scrolling, both themes, zoom, inspection, calculator and partial data. Independent review led to fixes in sensor mapping, reused readings, pending writes before backup and visual presentation.
 
-## Android 9 · aplicación instalada
+## Installed Android 9 Debug build
 
-Depuración x86_64 en emulador API 28 de 480 × 856 con WebView 66 y CPU emulada. Sin BMS ni datos de simulación. Se verificaron el arranque tras detener el proceso, la recuperación del tema guardado, las cuatro pestañas por toque, [el desplazamiento hasta los ajustes](qa/solar3/android-ajustes-dark.png) y el cambio de tema. La captura de [inicio](qa/solar3/android-inicio.png) corresponde al ensayo del splash.
+The x86_64 API 28 emulator ran at 480 × 856 with WebView 66 and software CPU emulation. No BMS or simulated readings were present. Checks included restarting after process termination, restoring a saved theme, tapping all four tabs, [scrolling to settings](qa/solar3/android-ajustes-dark.png) and switching themes. The [startup capture](qa/solar3/android-inicio.png) shows the splash screen.
 
-| Tema | Resumen | Energía | Celdas | Sistema |
+| Theme | Overview | Energy | Cells | System |
 |---|---|---|---|---|
-| Claro | ![Resumen](qa/solar3/android-resumen.png) | ![Energía](qa/solar3/android-energia.png) | ![Celdas](qa/solar3/android-celdas.png) | ![Sistema](qa/solar3/android-sistema.png) |
-| Oscuro | ![Resumen](qa/solar3/android-resumen-dark.png) | ![Energía](qa/solar3/android-energia-dark.png) | ![Celdas](qa/solar3/android-celdas-dark.png) | ![Sistema](qa/solar3/android-sistema-dark.png) |
+| Light | ![Overview](qa/solar3/android-resumen.png) | ![Energy](qa/solar3/android-energia.png) | ![Cells](qa/solar3/android-celdas.png) | ![System](qa/solar3/android-sistema.png) |
+| Dark | ![Overview](qa/solar3/android-resumen-dark.png) | ![Energy](qa/solar3/android-energia-dark.png) | ![Cells](qa/solar3/android-celdas-dark.png) | ![System](qa/solar3/android-sistema-dark.png) |
 
-Al enviar la aplicación a Inicio y volver, Android recuperó Resumen en el mismo proceso. ActivityManager registró un timeout de pausa bajo emulación. Repetir en dispositivo con BLE activo.
+After Home and resume, Android restored the dashboard in the same process. ActivityManager recorded a pause timeout under emulation. Repeat on a phone with active BLE.
 
-La prueba encontró un cierre por bitmap de 256 MiB, zoom inicial incorrecto y bloqueo del estado de inicio. Tras corregir la geometría y la carga del panel, dumpsys confirmó el área útil de (0, 30) a (480, 796). El sistema registró 35,223 s hasta mostrar la actividad en el último arranque en frío. El contenido tardó más en aparecer. No extrapolar este dato a un móvil ni al APK ARM64.
+Testing exposed a crash from a 256 MiB bitmap, incorrect initial zoom and a stalled startup state. After layout and loading fixes, `dumpsys` confirmed usable bounds from (0, 30) to (480, 796). Android reported 35.223 seconds to display the activity on the final cold start. The content appeared later. This software-emulated measurement cannot predict phone or ARM64 performance.
 
-## Límites de aceptación
+## Acceptance limits
 
-La máquina no dispone de KVM. En Android 11 con emulación de CPU, System UI dejó de responder, el gestor de paquetes se reinició y la instalación falló.
+The host lacked KVM. During Android 11 software emulation, System UI stopped responding, the package manager restarted and installation failed.
 
-Quedan sin medir los objetivos de apertura en menos de 500 ms, primera lectura física en menos de 1 s, actualización de interfaz en menos de 100 ms, cambio completo de rango en menos de 200 ms y 60 FPS. Sistema muestra tiempos de operación, entrega a la vista y frecuencias. El tiempo de entrega no incluye la composición final de Android. Las pruebas unitarias de políticas no ejercitan callbacks GATT reales, permisos de fabricante o supervivencia en Doze.
+The targets for cached display under 500 ms, first physical reading under one second, UI update under 100 ms, complete range switching under 200 ms and 60 FPS remain unmeasured. The System screen reports operation timings, delivery to the view and frequencies. Delivery excludes final Android composition. Policy tests do not exercise real GATT callbacks, vendor permissions or Doze survival.
 
-Sin batería autorizada no se comprobaron signo real, MTU, cadencia, posiciones térmicas del 8S ni compatibilidad de consultas adicionales. Serie, versiones, balanceo y consulta de pack permanecen pasivos. Las alarmas y protecciones son desconocidas. La capacidad completa se basa en documentación del protocolo. Las previsiones no modelan la curva final de carga. El último lote en memoria puede perderse tras terminación abrupta. Los históricos antiguos no generan energía retrospectiva. Seguir la [guía de aceptación](hardware-validation.md) antes de considerar el producto validado.
+Without an authorized battery, the team could not verify current sign, MTU, cadence, 8S temperature positions or additional query compatibility. Serial number, versions, balancing and pack decoding remain passive. Alarm and protection states remain unknown. Full capacity comes from protocol documentation. Forecasts omit the final charging taper. Abrupt termination can lose the last in-memory batch. Legacy records do not generate retrospective energy totals. Complete the [hardware checklist](hardware-validation.md) before claiming physical validation.

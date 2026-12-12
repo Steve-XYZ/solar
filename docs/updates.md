@@ -1,43 +1,52 @@
-# Actualizaciones locales · Solar Master
+# Solar Master updates and recovery
 
-## Instalar 3.0.1 sobre 3.0.0
+## Install 3.0.1 over 3.0.0
 
-1. Conserva la aplicación instalada. Si puedes abrirla, entra en Sistema → Datos locales y guarda una copia en otra carpeta del teléfono.
-2. Abre el APK arm64 en Archivos. Comprueba que Android ofrece **Actualizar**. Esto conserva el espacio privado de la aplicación, incluidas la base y las preferencias. No borres los datos ni desinstales para solucionar un rechazo.
-3. Comprueba en Sistema → Actualizaciones que figura 3.0.1 (6). Android exige el mismo identificador y una firma compatible. Si rechaza la actualización, conserva el mensaje exacto y pide al responsable de la instalación anterior un APK firmado con esa clave. Una versión con firma distinta no se puede corregir cambiando el número de versión.
+1. **Keep the existing app installed.** If it opens, use **Sistema → Datos locales** to save a backup in another folder on your phone.
+2. Open the ARM64 APK in Files. Check that Android offers **Update** (**Actualizar**). An in-place update preserves private storage, including the database and preferences. If Android rejects the update, keep the app and its data intact.
+3. Open **Sistema → Actualizaciones** and verify **3.0.1 (6)**. If installation failed, keep the exact error message. Android requires the same application ID and a compatible signing certificate. Ask the original distributor for a build signed with the previous key. Increasing the version code alone cannot resolve a signature mismatch.
 
-El APK de prueba 3.0.0 (5) de este espacio usa el certificado SHA-256 `8d06480fa589de70f737cbec07ecb74b72f223cc648cf438d5a96c9551764bce`. No se ha verificado la firma de los APK 2.x instalados por otros medios. El certificado de prueba no es una clave de producción.
+The 3.0.0 test APK (5) from this workspace used certificate SHA-256 `8d06480fa589de70f737cbec07ecb74b72f223cc648cf438d5a96c9551764bce`. The 3.0.1 test APK uses the same certificate. Signatures of 2.x APKs from other sources remain unverified. Use a separate production signing process for public distribution.
 
-## Si se cierra
+## Recover after a crash
 
-Al abrir de nuevo tras un inicio interrumpido o una excepción administrada registrada puede aparecer **Recuperación**. Guarda una copia si es posible. Copia el diagnóstico y prueba **Abrir sin reconexión automática**. Se conserva el dispositivo y se desactiva la reconexión hasta que vuelvas a habilitarla. Los datos se quedan en el teléfono. El informe excluye mensajes de excepción, direcciones y lecturas. La marca de inicio se elimina cuando el panel confirma su primera actualización. Una interrupción externa del proceso antes de ese momento también puede activar la recuperación.
+**Recuperación** (Recovery) may appear after an interrupted launch or a recorded managed exception. Save a backup if possible. Copy the diagnostic report and tap **Abrir sin reconexión automática** to reopen the dashboard. Solar remembers the device and leaves automatic reconnection off until you enable it again.
 
-Si Android interrumpe la aplicación antes de ejecutar el código de inicio, la pantalla de recuperación podría no aparecer. Anota modelo, versión de Android, última acción y mensaje de Android. En un teléfono de prueba conectado por ADB se puede consultar `adb logcat -b crash -d` después del cierre. Comparte únicamente la excepción de Solar, después de revisar que no incluya información personal.
+The report stays on your phone and excludes exception messages, addresses and readings. The first successful dashboard update clears the startup marker. An external process interruption before that point can also trigger recovery.
 
-## Generar actualizaciones posteriores
+If Android stops the process before startup code runs, recovery may never appear. Record the phone model, Android version, last action and Android error. On a test phone connected through ADB, run `adb logcat -b crash -d` after the crash. Review the output for personal information and share only Solar's exception.
 
-Conserva el APK distribuido fuera de bin/ y artifacts/ y custodia por separado su clave original. Incrementa ApplicationVersion y ApplicationDisplayVersion en SolarBmsMonitor.App.csproj. Configura la misma firma de .NET Android en la máquina de compilación. El almacén de depuración se genera por máquina y su nombre no prueba que sea el mismo certificado. No subas almacenes ni contraseñas al repositorio.
+## Build the next update
+
+Keep the last distributed APK outside `bin/` and `artifacts/`. Store the original signing key securely and separately. Increment `ApplicationVersion` and `ApplicationDisplayVersion` in `SolarBmsMonitor.App.csproj`. Configure .NET Android on the build machine to use the same signing identity. Each machine can generate a different debug certificate under the same filename. Never commit keystores or passwords.
 
 ```bash
 python3 tests/test_update.py
-scripts/build-update.sh /ruta/al/ultimo-apk-distribuido.apk
+scripts/build-update.sh /path/to/previous-release.apk
 ```
 
-El script compila en un directorio temporal independiente. Usa nm de GNU binutils sobre libxamarin-app.so de cada arquitectura del APK para exigir las entradas JNI de MauiApplication y MauiAppCompatActivity. El script solo copia el APK verificado a artifacts/. Compara la firma real con apksigner y los metadatos con aapt. Rechaza una versión igual o inferior, otra firma, otro identificador o una reducción de compatibilidad de CPU o Android. Requiere las Build Tools 36.0.0. Para probar una actualización con ADB en un dispositivo de ensayo usa `adb install -r archivo.apk` y verifica historial, ajustes, versión, firstInstallTime y userId antes y después. No hay descarga automática ni permisos para instalar aplicaciones.
+The script builds in a fresh temporary directory. It uses GNU binutils `nm` to inspect `libxamarin-app.so` for every packaged architecture. Both `MauiApplication` and `MauiAppCompatActivity` must export their JNI startup methods. It checks signatures with `apksigner` and metadata with `aapt` from Android Build Tools 36.0.0.
 
-## Cierre durante el arranque
+Only a verified APK is copied to `artifacts/`. The script rejects a non-increasing version code, a different certificate or application ID, and any reduction in CPU or Android compatibility. Test on a dedicated device with `adb install -r candidate.apk`. Compare history, settings, version, `firstInstallTime` and `userId` before and after installation. Solar does not download updates automatically or request package installation privileges.
 
-En el APK arm64 distribuido como 3.0.0 solo había un símbolo Java exportado en libxamarin-app.so, el de TypeManager. El lanzador de MAUI esperaba el método estático JNI de inicio. Se reprodujo el mismo defecto con una compilación incremental x86_64. Android registró `java.lang.UnsatisfiedLinkError: No implementation found for void crc6488302ad6e9e4df1a.MauiApplication.n_onCreate()` antes de abrir la primera actividad. Esto ocurre antes de que pueda intervenir la recuperación administrada. La compilación limpia de control incluía la función. Ni el éxito de compilación ni la firma detectaron esta diferencia.
+## Why 3.0.0 crashed
 
-## Verificación de 3.0.1
+The distributed ARM64 library exported just one Java symbol, for `TypeManager`. MAUI expected a static JNI startup method. An incremental x86_64 build reproduced the same failure. Android logged the following exception before the first activity opened.
 
-- Android 9, API 28, x86_64, WebView 66. Compilación Release del código de 3.0.0 y actualización con `pm install -r` a 3.0.1. El instalador devolvió Success. El código pasó de 5 a 6. Antes y después, userId 10067 y firstInstallTime 2026-12-12 05:38:35. El emulador no contenía lecturas reales.
-- Se verifican por separado los APK arm64-v8a con apksigner y aapt. No se ha instalado el binario ARM64 en un dispositivo físico.
-- El panel de conexión de 3.0.0 quedaba vacío en el emulador. La jerarquía de Android mostró un contenedor de 16.777.215 × 16.777.215 dentro de un fragmento de 480 × 756. Un cierre en el teléfono podría tener una causa distinta. No se dispone de una traza de ese dispositivo.
-- Un primer candidato incremental de 3.0.1 reprodujo el cierre después de instalarse. La compilación limpia de 3.0.1 se instaló sobre ese candidato, conservó el tema oscuro de 3.0.0 y abrió Resumen y Conexión. En la versión final se midió un contenedor de 480 × 756 en Conexión y una cabecera de 68 píxeles de alto. El entorno carece de BLE físico. No se ensayó la recuperación con una base dañada.
-- Ambas compilaciones limpias Release terminaron sin advertencias ni errores. Se verificaron firma v2/v3, alineación ZIP a 16 KiB, 1.306 símbolos Java exportados y las dos entradas JNI de arranque del APK ARM64. SHA-256 del archivo `1964f54b0d49f710b57156b0dcaf0fd5e532805ba0c4bfa75e06af529bf913d6`.
-- Pasaron 73 pruebas .NET, 3 pruebas de distribución, formato y reproducción de interfaz. El control de símbolos también rechazó el APK ARM64 original y la compilación incremental x86_64 que produjo el cierre.
+```text
+java.lang.UnsatisfiedLinkError: No implementation found for void crc6488302ad6e9e4df1a.MauiApplication.n_onCreate()
+```
 
-| Conexión 3.0.0 | Resumen 3.0.1 | Conexión 3.0.1 |
+This occurs before managed recovery can intervene. The clean control build contained the missing function. Both compilation and signature verification had succeeded on the broken build, which is why the release script now inspects the final native library.
+
+## 3.0.1 verification
+
+- Android 9 emulator, API 28, x86_64, WebView 66. Updating a Release build of 3.0.0 with `pm install -r` returned `Success`. The version code advanced from 5 to 6. Both installations had `userId` 10067 and `firstInstallTime` 2026-12-12 05:38:35. The emulator held no real battery readings.
+- The connection screen in 3.0.0 was blank. Android reported a 16,777,215 × 16,777,215 container in a 480 × 756 fragment. An initial incremental 3.0.1 candidate also reproduced the startup crash. The clean 3.0.1 build installed over that candidate, retained the dark theme set in 3.0.0 and opened the dashboard and scanner. The final scanner measured 480 × 756 with a 68-pixel header.
+- Both clean Release builds completed with zero warnings and errors. Separate checks of the ARM64 APK covered v2/v3 signatures, 16 KiB ZIP alignment, 1,306 exported Java symbols and both JNI startup methods. File SHA-256 is `1964f54b0d49f710b57156b0dcaf0fd5e532805ba0c4bfa75e06af529bf913d6`.
+- All 73 .NET tests and three distribution tests passed, along with formatting and visual replay. The native symbol check rejected both the original ARM64 APK and the failing x86_64 incremental build.
+- The emulator lacked physical BLE. Physical ARM64 installation and recovery from a damaged database remain untested. A trace from the affected phone was unavailable, so a separate device-specific cause remains possible.
+
+| Connection in 3.0.0 | Dashboard in 3.0.1 | Connection in 3.0.1 |
 |---|---|---|
-| ![Contenido fuera del marco](qa/301/before.png) | ![Tema conservado](qa/301/dashboard.png) | ![Vista recuperada sin BLE](qa/301/connection.png) |
+| ![Content outside the frame](qa/301/before.png) | ![Retained dark theme](qa/301/dashboard.png) | ![Visible scanner without BLE](qa/301/connection.png) |

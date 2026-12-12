@@ -1,46 +1,54 @@
 # Solar Master 3.0.1
 
-[Actualizar sin desinstalar y recuperar tras un cierre](docs/updates.md)
+Solar Master is a read-only Android battery monitor for the MUST LP16-24300, an eight-cell LiFePO₄ battery rated at 25.6 V, 300 Ah and 7.68 kWh. It connects over Bluetooth Low Energy (BLE) and keeps your history on the phone. The app uses Spanish. This repository uses English and quotes the Spanish controls where you need to find them.
 
-Monitor local de solo lectura para la MUST LP16-24300, LiFePO₄ de 8 celdas, 25,6 V y 300 Ah. Los 7,68 kWh son nominales. El perfil PaceEX procede de pruebas públicas y todavía requiere validación en esta batería.
+**Upgrading from 3.0.0?** [Install 3.0.1 without uninstalling](docs/updates.md). The original ARM64 installer had a startup defect. Clearing storage or uninstalling can erase your history.
 
-| Resumen | Energía | Celdas | Sistema |
+| Overview | Energy | Cells | System |
 |---|---|---|---|
-| ![Resumen](docs/qa/solar3/resumen.png) | ![Energía](docs/qa/solar3/energia.png) | ![Celdas](docs/qa/solar3/celdas-dark.png) | ![Sistema](docs/qa/solar3/sistema-dark.png) |
+| ![Charge and power](docs/qa/solar3/resumen.png) | ![Energy history](docs/qa/solar3/energia.png) | ![Cell voltages](docs/qa/solar3/celdas-dark.png) | ![Device settings](docs/qa/solar3/sistema-dark.png) |
 
-Capturas de la vista local con datos de prueba. Consulte el [informe de entrega](docs/delivery.md) y la [verificación visual](design-qa.md).
+These screenshots use synthetic data. See [visual QA](design-qa.md) and the [3.0 delivery report](docs/delivery.md) for emulator captures, benchmarks and limitations.
 
-## Uso
+## Connect and read the battery
 
-1. Abra **Conectar** y elija el dispositivo PC-* autorizado. Conceda Bluetooth y, en Android 11 o anterior, ubicación durante el uso. Cierre otras aplicaciones BLE conectadas a la misma batería.
-2. En **Resumen** compruebe la antigüedad antes de interpretar los valores. La convención provisional es carga positiva y descarga negativa. Al perder el enlace se conserva la última lectura marcada. Las alarmas son desconocidas.
-3. En **Energía** cambie de intervalo, toque el gráfico para inspeccionar, amplíe con + y desplace la ventana. Consumo significa descarga en el lado de batería. La reserva de la calculadora se aplica a la previsión y nunca cambia el BMS.
-4. En **Celdas** compare extremos, desviaciones y temperaturas. Las posiciones vacías no desplazan los demás sensores. Revise las tendencias antes de sacar conclusiones.
-5. En **Sistema** puede activar la reconexión o, con una conexión activa, la notificación de segundo plano para esa sesión. Android puede interrumpir el proceso. El histórico funciona sin BLE ni Internet.
+1. Close other BLE apps using the battery. Tap **Conectar** and choose the authorized `PC-*` device. Grant Bluetooth access and, on Android 11 or earlier, location access while using the app.
+2. In **Resumen** (Overview), check the age of the readings. The provisional convention uses positive current for charging and negative current for discharge. After a disconnect, the app marks the last reading as stale. Alarm status remains unknown.
+3. In **Energía** (Energy), choose a time range, tap the chart to inspect a reading, then zoom and pan. Consumption refers to battery-side discharge. Adjusting the calculator reserve only affects the forecast.
+4. In **Celdas** (Cells), compare voltage extremes, deviations and temperature trends. A missing value leaves its sensor position empty. Look for persistent differences before drawing conclusions.
+5. In **Sistema** (System), enable automatic reconnection or start background monitoring for the current connection. Android may interrupt monitoring. History remains available without Bluetooth or internet access.
 
-**Copias.** Guarde una copia SQLite en un destino local de confianza. CSV y JSON contienen las lecturas originales retenidas del equipo actual. La copia incluye toda la base, también los agregados. Restaurar una copia de Solar 3 reemplaza la base tras confirmación, guarda la anterior en almacenamiento privado y desactiva la reconexión. No desinstale una versión anterior con datos para instalar un APK firmado con otra clave.
+## Back up your history
 
-## Desarrollo
+Save a SQLite backup to a trusted local folder under **Sistema → Datos locales**. The backup includes all devices and aggregates. CSV and JSON exports contain retained raw readings for the selected device. Restoring a Solar 3 backup requires confirmation, replaces the database, keeps the previous database in private storage and disables automatic reconnection.
 
-Requiere .NET 10 (SDK 10.0.301 o banda posterior de 10.0), MAUI Android, JDK 21, Android SDK 36 y Build Tools 36.0.0. Android mínimo 8, API 26. Configure JAVA_HOME y ANDROID_HOME.
+## Build and test
+
+Use .NET 10 SDK 10.0.301 or a later 10.0 feature band, MAUI Android, JDK 21, Android SDK 36 and Build Tools 36.0.0. Set `JAVA_HOME` and `ANDROID_HOME`. The minimum supported Android version is 8.0 (API 26).
 
 ```bash
 dotnet workload install maui-android
 dotnet restore
 dotnet build src/SolarBmsMonitor.App -r android-x64 -p:EmbedAssembliesIntoApk=true
-python3 tests/test_update.py
-scripts/build-update.sh /ruta/al/ultimo-apk-distribuido.apk
 dotnet test tests/SolarBmsMonitor.Tests
 dotnet format --verify-no-changes
+python3 tests/test_update.py
 SOLAR_BENCH=1 dotnet test tests/SolarBmsMonitor.Tests -c Release --logger 'console;verbosity=detailed'
-python tests/replay.py
+python3 tests/replay.py
 ```
 
-La reproducción visual requiere Playwright para Python y /usr/bin/chromium. Se ejecuta fuera de la aplicación. Los APK de prueba usan la firma local del SDK. Para actualizar un dispositivo use la misma clave de firma que en su instalación existente.
+The visual replay runs outside the app and requires Playwright for Python and `/usr/bin/chromium`. To [build an ARM64 update](docs/updates.md), use the original signing key and the last distributed APK.
 
-- [Arquitectura y cálculos](docs/architecture.md)
-- [Evidencia del protocolo](docs/protocol-discovery.md)
-- [Validación física](docs/hardware-validation.md)
-- [Privacidad y seguridad](docs/privacy-and-safety.md)
+```bash
+scripts/build-update.sh /path/to/previous-release.apk
+```
 
-El monitor no sustituye las protecciones del BMS ni instrumentación certificada. Una descarga no prueba un apagón, generación solar o consumo doméstico.
+## Technical references
+
+- [Architecture, storage and calculations](docs/architecture.md)
+- [PaceEX protocol evidence](docs/protocol-discovery.md)
+- [Physical validation checklist](docs/hardware-validation.md)
+- [Privacy and safety](docs/privacy-and-safety.md)
+- [Third-party notices](THIRD-PARTY-NOTICES.md)
+
+The PaceEX profile still needs validation on this battery. Keep independent electrical protection and certified instrumentation in place. Battery discharge alone cannot establish a power outage, solar generation or household consumption.
