@@ -1,4 +1,6 @@
-# Solar Master 3.0
+# Solar Master 3.0.1
+
+[Actualizar sin desinstalar y recuperar tras un cierre](docs/updates.md)
 
 Monitor local de solo lectura para la MUST LP16-24300, LiFePO₄ de 8 celdas, 25,6 V y 300 Ah. Los 7,68 kWh son nominales. El perfil PaceEX procede de pruebas públicas y todavía requiere validación en esta batería.
 
@@ -26,7 +28,8 @@ Requiere .NET 10 (SDK 10.0.301 o banda posterior de 10.0), MAUI Android, JDK 21,
 dotnet workload install maui-android
 dotnet restore
 dotnet build src/SolarBmsMonitor.App -r android-x64 -p:EmbedAssembliesIntoApk=true
-dotnet build src/SolarBmsMonitor.App -c Release -r android-arm64 -p:AndroidPackageFormats=apk -p:RunAOTCompilation=false -p:PublishTrimmed=false
+python3 tests/test_update.py
+scripts/build-update.sh /ruta/al/ultimo-apk-distribuido.apk
 dotnet test tests/SolarBmsMonitor.Tests
 dotnet format --verify-no-changes
 SOLAR_BENCH=1 dotnet test tests/SolarBmsMonitor.Tests -c Release --logger 'console;verbosity=detailed'

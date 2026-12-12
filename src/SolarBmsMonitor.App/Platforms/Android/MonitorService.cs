@@ -20,9 +20,9 @@ public sealed class MonitorService : Service
     {
         if (!vm.IsConnected || Active)
             return;
-        model = vm;
         var context = Application.Context;
         context.StartForegroundService(new Intent(context, typeof(MonitorService)));
+        model = vm;
         Active = true;
     }
 
@@ -45,10 +45,19 @@ public sealed class MonitorService : Service
     )
     {
         var manager = (NotificationManager)GetSystemService(NotificationService)!;
-        manager.CreateNotificationChannel(
-            new NotificationChannel(Channel, "Monitor de batería", NotificationImportance.Low)
-        );
-        StartForeground(30, BuildStatus());
+        try
+        {
+            manager.CreateNotificationChannel(
+                new NotificationChannel(Channel, "Monitor de batería", NotificationImportance.Low)
+            );
+            StartForeground(30, BuildStatus());
+        }
+        catch (Java.Lang.RuntimeException error)
+        {
+            // Android can revoke permission between the request and service startup.
+            StopAfterFailure(error);
+            return StartCommandResult.NotSticky;
+        }
         if (model?.IsConnected != true)
         {
             StopSelf();
@@ -58,14 +67,29 @@ public sealed class MonitorService : Service
             _ =>
                 MainThread.BeginInvokeOnMainThread(() =>
                 {
-                    if (Active)
+                    if (!Active)
+                        return;
+                    try
+                    {
                         manager.Notify(30, BuildStatus());
+                    }
+                    catch (Java.Lang.RuntimeException error)
+                    {
+                        StopAfterFailure(error);
+                    }
                 }),
             null,
             5000,
             5000
         );
         return StartCommandResult.NotSticky;
+    }
+
+    private void StopAfterFailure(Java.Lang.RuntimeException error)
+    {
+        Active = false;
+        global::Android.Util.Log.Warn("SolarMonitor", error.GetType().Name);
+        StopSelf();
     }
 
     private Notification BuildStatus()

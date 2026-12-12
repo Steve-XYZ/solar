@@ -103,6 +103,7 @@ const since = (t) =>
             minute: "2-digit",
           });
 function live(v) {
+  put("version", "Solar Master " + (v.build || ""));
   const s = v.s || {},
     f = v.forecast || {},
     a = age(s.Timestamp),

@@ -135,23 +135,34 @@ public sealed class DashboardPage : ContentPage
     // Android can execute a script directly without the eval wrapper blocked by CSP.
     sealed class ScriptResult : Java.Lang.Object, global::Android.Webkit.IValueCallback
     {
-        public readonly TaskCompletionSource Done = new(TaskCreationOptions.RunContinuationsAsynchronously);
+        public readonly TaskCompletionSource<bool> Done = new(TaskCreationOptions.RunContinuationsAsynchronously);
 
-        public void OnReceiveValue(Java.Lang.Object? value) => Done.TrySetResult();
+        public void OnReceiveValue(Java.Lang.Object? value) => Done.TrySetResult(value?.ToString() == "true");
     }
 
-    async Task ScriptAsync(string script)
+    async Task<bool> ScriptAsync(string script)
     {
-        if (browser.Handler?.PlatformView is not global::Android.Webkit.WebView view)
-            return;
-        var result = new ScriptResult();
-        view.EvaluateJavascript(script, result);
-        await result.Done.Task.WaitAsync(TimeSpan.FromSeconds(10));
+        // A navigation or Android suspending the renderer can drop a callback.
+        // These calls also run from async UI event handlers, which must not throw.
+        try
+        {
+            if (browser.Handler?.PlatformView is not global::Android.Webkit.WebView view
+                || !view.IsAttachedToWindow)
+                return false;
+            var result = new ScriptResult();
+            view.EvaluateJavascript(script, result);
+            return await result.Done.Task.WaitAsync(TimeSpan.FromSeconds(10));
+        }
+        catch (Exception e) when (e is TimeoutException or ObjectDisposedException or Java.Lang.IllegalStateException)
+        {
+            global::Android.Util.Log.Warn("SolarPanel", e.GetType().Name);
+            return false;
+        }
     }
 
     public Task SelectAsync(int index) => ScriptAsync($"tab({index})");
 
-    Task ErrorAsync(Exception error) =>
+    Task<bool> ErrorAsync(Exception error) =>
         ScriptAsync($"notice({JsonSerializer.Serialize(error.Message)})");
 
     async Task RenderAsync()
@@ -172,6 +183,7 @@ public sealed class DashboardPage : ContentPage
             var payload = new
             {
                 s,
+                build = AppInfo.VersionString + " (" + AppInfo.BuildString + ")",
                 renderMs,
                 cacheMs,
                 forecast = vm.Prediction,
@@ -191,7 +203,9 @@ public sealed class DashboardPage : ContentPage
                 metrics = ble.Metrics(),
                 rssi = vm.SelectedDevice?.Rssi,
             };
-            await ScriptAsync($"if (typeof live === 'function') live({JsonSerializer.Serialize(payload)})");
+            if (!await ScriptAsync($"typeof live === 'function' && (live({JsonSerializer.Serialize(payload)}), true)"))
+                return;
+            StartupRecovery.Ready();
             if (publish > 0 && vm.IsConnected && publish != measured)
             {
                 renderMs = Environment.TickCount64 - publish;

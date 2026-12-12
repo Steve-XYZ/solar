@@ -30,7 +30,7 @@ public sealed class AndroidBleMonitorService : IBleMonitorService
     private readonly SemaphoreSlim _sessionGate = new(1, 1);
     private readonly SemaphoreSlim _gattOperationGate = new(1, 1);
     private readonly SemaphoreSlim _queryGate = new(1, 1);
-    private readonly Dictionary<string, BluetoothDevice> _discoveredDevices = new(
+    private readonly System.Collections.Concurrent.ConcurrentDictionary<string, BluetoothDevice> _discoveredDevices = new(
         StringComparer.Ordinal
     );
     private readonly List<DiagnosticEntry> _diagnostics = [];
@@ -775,6 +775,8 @@ public sealed class AndroidBleMonitorService : IBleMonitorService
         {
             _scanner?.StopScan(_scanHandler);
         }
+        catch (Java.Lang.SecurityException) { }
+        catch (Java.Lang.IllegalStateException) { }
         finally
         {
             _scanning = false;
@@ -1008,9 +1010,15 @@ public sealed class AndroidBleMonitorService : IBleMonitorService
     {
         public override void OnScanResult(ScanCallbackType callbackType, ScanResult? result)
         {
-            if (result is not null)
+            if (result is null || !owner._scanning)
+                return;
+            try
             {
                 owner.HandleScanResult(result);
+            }
+            catch (Java.Lang.SecurityException)
+            {
+                owner.AddDiagnostic(DiagnosticDirection.Error, "Permiso Bluetooth retirado durante la búsqueda.");
             }
         }
 

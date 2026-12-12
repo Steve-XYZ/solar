@@ -1,5 +1,6 @@
 # Solar Master 3.0 · informe de entrega
 
+> **APK 3.0.0 retirado.** Faltan métodos JNI de inicio en el paquete ARM64. Instala [3.0.1 sobre la versión anterior](updates.md) sin desinstalar. El informe que sigue documenta la entrega original.
 Base a2581ca de master. Paquete com.stevexyz.solarbmsmonitor, versión 3.0.0 (5), mínimo Android 8.0, objetivo API 36. La validación física sigue abierta. No utilizar para decisiones de protección eléctrica.
 
 ## Cambios

@@ -1,4 +1,5 @@
 using Microsoft.Extensions.Logging;
+using Microsoft.Maui.Handlers;
 using SolarBmsMonitor.App.Platforms.Android;
 using SolarBmsMonitor.App.Services;
 using SolarBmsMonitor.App.ViewModels;
@@ -10,9 +11,22 @@ public static class MauiProgram
 {
     public static MauiApp CreateMauiApp()
     {
+        // An unset minimum must stay zero. On some Android runtimes a
+        // saturated pixel conversion overrides even an exact measure spec.
+        ViewHandler.ViewMapper.AppendToMapping(nameof(IView.MinimumHeight), (handler, view) =>
+        {
+            if (handler.PlatformView is global::Android.Views.View native && native.MinimumHeight > 1000000)
+                native.SetMinimumHeight(0);
+        });
+        ViewHandler.ViewMapper.AppendToMapping(nameof(IView.MinimumWidth), (handler, view) =>
+        {
+            if (handler.PlatformView is global::Android.Views.View native && native.MinimumWidth > 1000000)
+                native.SetMinimumWidth(0);
+        });
         var builder = MauiApp.CreateBuilder();
         builder
             .UseMauiApp<App>()
+            .ConfigureMauiHandlers(handlers => handlers.AddHandler<ContentPage, ViewportPageHandler>())
             .ConfigureFonts(fonts =>
             {
                 fonts.AddFont("OpenSans-Regular.ttf", "OpenSansRegular");
