@@ -1,6 +1,6 @@
 namespace SolarBmsMonitor.App;
 
-public partial class AppShell : Shell
+public partial class AppShell : NavigationPage
 {
     readonly DashboardPage dashboard;
     readonly DevicesPage devices;
@@ -14,7 +14,7 @@ public partial class AppShell : Shell
         HistoryPage historyPage,
         DiagnosticsPage diagnosticsPage,
         InfoPage infoPage
-    )
+    ) : base(dashboardPage)
     {
         InitializeComponent();
         dashboard = dashboardPage;
@@ -22,7 +22,7 @@ public partial class AppShell : Shell
         history = historyPage;
         diagnostics = diagnosticsPage;
         info = infoPage;
-        Items.Add(new ShellContent { Content = dashboard });
+        SetHasNavigationBar(dashboard, false);
     }
 
     public async Task ShowDashboardAsync()
@@ -47,7 +47,7 @@ public partial class AppShell : Shell
 
     private Task OpenAsync(Page page)
     {
-        SetNavBarIsVisible(page, true);
+        SetHasNavigationBar(page, true);
         return Navigation.PushAsync(page);
     }
 }

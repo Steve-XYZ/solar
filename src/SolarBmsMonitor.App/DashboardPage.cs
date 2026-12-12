@@ -32,17 +32,49 @@ public sealed class DashboardPage : ContentPage
         db = (SqliteBatteryRepository)repository;
         ble = (AndroidBleMonitorService)service;
         db.RawDays = Preferences.Get("days", 2);
-        // WebView 66 can use the GPU texture limit instead of the viewport as
-        // its bitmap size when recording a hardware canvas on Android 9.
-        browser.HandlerChanged += (_, _) =>
+        // Older WebViews can report Android's unbounded measurement as their
+        // preferred size. Only arrange within the visible native content area.
+        var viewport = new AbsoluteLayout { SafeAreaEdges = SafeAreaEdges.None };
+        global::Android.Views.View? root = null;
+        void Resize(object? sender, EventArgs args)
         {
-            if (!OperatingSystem.IsAndroidVersionAtLeast(29)
-                && browser.Handler?.PlatformView is Android.Webkit.WebView native)
-            {
-                native.SetLayerType(Android.Views.LayerType.Software, null);
-            }
+            if (root == null || root.Width <= 0 || root.Height <= 0)
+                return;
+            var insets = AndroidX.Core.View.ViewCompat.GetRootWindowInsets(root)?.GetInsets(
+                AndroidX.Core.View.WindowInsetsCompat.Type.SystemBars()
+                    | AndroidX.Core.View.WindowInsetsCompat.Type.DisplayCutout()
+                    | AndroidX.Core.View.WindowInsetsCompat.Type.Ime()
+            );
+            var scale = DeviceDisplay.MainDisplayInfo.Density;
+            int x = insets?.Left ?? 0, y = insets?.Top ?? 0;
+            var bounds = new Rect(
+                x / scale,
+                y / scale,
+                (root.Width - x - (insets?.Right ?? 0)) / scale,
+                (root.Height - y - (insets?.Bottom ?? 0)) / scale
+            );
+            if (bounds.Width > 0 && bounds.Height > 0 && AbsoluteLayout.GetLayoutBounds(browser) != bounds)
+                AbsoluteLayout.SetLayoutBounds(browser, bounds);
+        }
+        AbsoluteLayout.SetLayoutBounds(browser, new Rect(0, 0, 1, 1));
+        viewport.SizeChanged += Resize;
+        viewport.Loaded += (_, _) =>
+        {
+            root = Platform.CurrentActivity?.FindViewById<global::Android.Views.View>(
+                global::Android.Resource.Id.Content
+            );
+            if (root != null)
+                root.LayoutChange += Resize;
+            Resize(null, EventArgs.Empty);
         };
-        Content = browser;
+        viewport.Unloaded += (_, _) =>
+        {
+            if (root != null)
+                root.LayoutChange -= Resize;
+            root = null;
+        };
+        viewport.Children.Add(browser);
+        Content = viewport;
         browser.Navigating += Navigate;
         browser.Navigated += async (_, e) =>
         {
@@ -105,10 +137,27 @@ public sealed class DashboardPage : ContentPage
         return await reader.ReadToEndAsync();
     }
 
-    public Task SelectAsync(int index) => browser.EvaluateJavaScriptAsync($"tab({index})");
+    // Android can execute a script directly without the eval wrapper blocked by CSP.
+    sealed class ScriptResult : Java.Lang.Object, global::Android.Webkit.IValueCallback
+    {
+        public readonly TaskCompletionSource Done = new(TaskCreationOptions.RunContinuationsAsynchronously);
 
-    Task<string> ErrorAsync(Exception error) =>
-        browser.EvaluateJavaScriptAsync($"notice({JsonSerializer.Serialize(error.Message)})");
+        public void OnReceiveValue(Java.Lang.Object? value) => Done.TrySetResult();
+    }
+
+    async Task ScriptAsync(string script)
+    {
+        if (browser.Handler?.PlatformView is not global::Android.Webkit.WebView view)
+            return;
+        var result = new ScriptResult();
+        view.EvaluateJavascript(script, result);
+        await result.Done.Task.WaitAsync(TimeSpan.FromSeconds(10));
+    }
+
+    public Task SelectAsync(int index) => ScriptAsync($"tab({index})");
+
+    Task ErrorAsync(Exception error) =>
+        ScriptAsync($"notice({JsonSerializer.Serialize(error.Message)})");
 
     async Task RenderAsync()
     {
@@ -147,7 +196,7 @@ public sealed class DashboardPage : ContentPage
                 metrics = ble.Metrics(),
                 rssi = vm.SelectedDevice?.Rssi,
             };
-            await browser.EvaluateJavaScriptAsync($"live({JsonSerializer.Serialize(payload)})");
+            await ScriptAsync($"live({JsonSerializer.Serialize(payload)})");
             if (publish > 0 && vm.IsConnected && publish != measured)
             {
                 renderMs = Environment.TickCount64 - publish;
@@ -213,7 +262,7 @@ public sealed class DashboardPage : ContentPage
                 )
             );
             if (version == generation)
-                await browser.EvaluateJavaScriptAsync($"historyData({json})");
+                await ScriptAsync($"historyData({json})");
         }
         catch (Exception e)
         {
@@ -233,7 +282,7 @@ public sealed class DashboardPage : ContentPage
         {
             var parts = e.Url[6..].Trim('/').Split('/');
             int arg = parts.Length == 2 && int.TryParse(parts[1], out var n) ? n : 0;
-            var shell = (AppShell)Shell.Current;
+            var shell = (AppShell)Window!.Page!;
             switch (parts[0])
             {
                 case "scan":

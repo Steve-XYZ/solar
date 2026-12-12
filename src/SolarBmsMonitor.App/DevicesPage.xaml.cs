@@ -27,7 +27,7 @@ public partial class DevicesPage : ContentPage, IDisposable
     private async void OnPreviewRequested(object? sender, TappedEventArgs eventArgs)
     {
         _viewModel.ApplyPreviewSnapshot();
-        if (Shell.Current is AppShell shell)
+        if (Window?.Page is AppShell shell)
         {
             await shell.ShowDashboardAsync();
         }
@@ -150,7 +150,7 @@ public partial class DevicesPage : ContentPage, IDisposable
                 PageRoot.FadeToAsync(0, 220, Easing.CubicIn),
                 PageRoot.ScaleToAsync(0.985, 220, Easing.CubicIn));
 
-            if (Shell.Current is AppShell shell)
+            if (Window?.Page is AppShell shell)
             {
                 await shell.ShowDashboardAsync();
             }
@@ -180,7 +180,7 @@ public partial class DevicesPage : ContentPage, IDisposable
     private async Task NavigateFromMenuAsync(Func<AppShell, Task> navigation)
     {
         CloseOverflowMenu();
-        if (Shell.Current is AppShell shell)
+        if (Window?.Page is AppShell shell)
         {
             await navigation(shell);
         }

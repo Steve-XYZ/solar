@@ -30,3 +30,9 @@ Por campo se guardan suma, número de valores, mínimo y máximo. Los promedios 
 - Ciclos equivalentes = descarga observada / 7,68 kWh. Los tramos se dividen por signo, hueco y conexión. No indican disponibilidad de red.
 - Energía útil = (SOC menos reserva, mínimo cero) × capacidad completa en Ah × 25,6 V, con conversión de porcentaje y kWh. Si falta capacidad completa se asumen 300 Ah. Para autonomía se mezclan 80 % de la potencia media reciente y 20 % de la descarga histórica en esa hora, si existe. Se usan hasta 30 lecturas de la misma dirección. En carga se estima hasta el 100 %. Por debajo de 10 W no se estima duración. La banda usa desviación relativa acotada, con mínimo 35 % si hay menos de diez lecturas. No expresa una probabilidad calibrada.
 - Umbrales de atención descriptivos, sin valor de protección. Se señalan 45 °C, 30 mV, cambios de potencia superiores a 250 W entre las últimas tres lecturas y las siete previas, y desviaciones negativas de más de 15 mV en cinco intervalos o más y más del 25 % del rango. El último criterio depende de la resolución elegida.
+
+## Contenedor Android
+
+Una NavigationPage mantiene el panel como raíz y apila las vistas XAML auxiliares. Las cuatro pestañas comparten el mismo WebView dentro de los límites del contenido Android, descontando barras del sistema, recortes y teclado. En el emulador API 28, tanto Shell como NavigationPage llegaron a distribuir 16.777.215 píxeles por eje dentro de un marco de 480 × 856. El WebView 66 intentó dibujar un bitmap de 256 MiB. La verificación de cambios en navegación debe incluir las dimensiones de la jerarquía nativa y la visibilidad de la barra inferior.
+
+La página ejecuta los mensajes JSON directamente con EvaluateJavascript de Android y espera el callback con plazo limitado. La política del documento solo admite scripts y estilos incorporados. No requiere eval ni carga recursos externos.
