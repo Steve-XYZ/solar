@@ -143,6 +143,7 @@ public partial class DevicesPage : ContentPage, IDisposable
     private void OnConnectionSucceeded(object? sender, EventArgs eventArgs) =>
         Dispatcher.Dispatch(async () =>
         {
+            if (_pageCancellation?.IsCancellationRequested != false) return;
             _pageCancellation?.Cancel();
             CloseOverflowMenu();
             await Task.WhenAll(

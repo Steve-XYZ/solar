@@ -1,42 +1,32 @@
-# Arquitectura
+# Arquitectura de Solar Master 3
 
-## Decisiones
+## Límites
 
-La solución conserva tres proyectos de producción y uno de pruebas. La dirección de dependencias es:
+Core contiene modelos, reglas de conexión, calendario de muestreo, previsión e integración. Protocol.PaceEx valida tramas y decodifica sin conocer Android. App conserva .NET MAUI, Android.Bluetooth y sqlite-net-pcl. Los tests enlazan los archivos reales del repositorio y usan bases temporales.
 
-`App → Core + Protocol.PaceEx` y `Protocol.PaceEx → Core`.
+La página principal MAUI carga HTML, CSS y JavaScript empaquetados en Resources/Raw. La política de contenido bloquea recursos externos. Las acciones locales solar:// se cancelan en Navigating y se despachan por una lista cerrada. Las lecturas entran como JSON, sin acceso web a GATT o SQLite. Se conservan páginas XAML de búsqueda, información, lecturas recientes y diagnóstico. El conjunto anterior de Microcharts usaba categorías, con tope de 1.000 filas y sin inspección temporal ni envolvente. Canvas permite un eje proporcional a milisegundos, selección táctil, navegación, huecos y valores extremos sin añadir un paquete de gráficos.
 
-`Core` contiene modelos con unidades explícitas, contratos de BLE/persistencia/exportación y cálculos. `Protocol.PaceEx` recibe bytes y produce modelos; no conoce Android, MAUI ni almacenamiento. `App` compone XAML/MVVM, la implementación Android y SQLite.
+## BLE
 
-La navegación principal de `App` se reduce a Conexión y Resumen, ambas sin desplazamiento vertical. Las vistas técnicas se conservan como páginas secundarias, abiertas desde el menú de tres puntos o tocando la tarjeta del Resumen que cada una desarrolla. El escaneo, las ondas de radar y las transiciones son controles y animaciones nativas de MAUI; Font Awesome Free aporta una iconografía coherente sin añadir código ejecutable de terceros.
+Escaneo acotado, conexión directa por identificador si hay consentimiento, prioridad alta durante el establecimiento, MTU 247 solicitado y retorno a prioridad equilibrada. Android decide el resultado. Perfil FFF0 y propiedades de FFF1, FFF2 y CCCD obligatorios. Hay exclusión para sesión, operaciones GATT y consulta. Los callbacks comprueban el GATT. Tras un timeout de consulta se termina el enlace porque una respuesta tardía del mismo tipo no incluye identificador de petición.
 
-## Transporte BLE Android
+La tarea de adquisición usa TickCount64. El calendario calcula el próximo inicio desde el anterior, con margen tras una respuesta lenta y sin cola de consultas. Emplea una media exponencial de latencia y penalización por fallos. Objetivos iniciales de 1 s y 3 s para sistema y celdas con temperaturas. Se publica sistema antes de solicitar celdas. El refresco manual usa una sola señal pendiente. El ensamblador caduca fragmentos a los 2 s. Las cadenas hexadecimales se crean solo durante captura.
 
-`AndroidBleMonitorService` usa directamente `Android.Bluetooth` y `Android.Bluetooth.LE`. El flujo es escaneo limitado → `ConnectGatt(autoConnect: false)` → descubrimiento → MTU best-effort → perfil diagnóstico → selección verificable → CCCD → consultas. La pantalla enlaza su ciclo de vida con el escaneo activo y limita el arranque automático a tres intentos; solo la ausencia de dispositivos y los fallos transitorios se reintentan, con esperas de 2 s y 4 s. Permisos denegados, Bluetooth desactivado y BLE no soportado terminan inmediatamente con un estado visible.
+La vista conserva Timestamp y CellsAt por separado. La respuesta de celdas actualiza la presentación sin integrar dos veces la lectura de sistema. Se adjunta al siguiente registro de sistema. Los promedios ignoran celdas ya contabilizadas. Puede perderse la última respuesta de celdas si se desconecta antes del siguiente sistema. La presentación marca el sistema sin actualizar a los 6 s y las celdas después de 10 s.
 
-Tres semáforos separan sesión, operación GATT y consulta. Ninguna escritura/descripción corre de forma concurrente. Hay timeouts de conexión, GATT, respuesta y fragmento. Cada conexión tiene como máximo tres intentos, backoff 1/2 s y enfriamiento de 15 s; no existe reconexión infinita. Al detenerse la ventana se desconecta.
+Android reintenta una conexión hasta tres veces. La reconexión tras pérdidas usa esperas de 3, 6 y 12 s, con reinicio del presupuesto tras un minuto de datos. La desconexión explícita cancela el intento. Sin servicio activo se desconecta al detener la ventana. El servicio connectedDevice es opcional, no exportado, no persistente tras muerte del proceso. La notificación se actualiza cada 5 s. No hay bloqueo de CPU ni promesa de continuidad en Doze.
 
-Con el canal PaceEX verificado, el `MonitorViewModel` solicita telemetría de solo lectura al conectar y cada 5 s. El bucle se cancela al desconectar o cerrar la aplicación; el semáforo de consulta del transporte mantiene una única consulta GATT activa. Cinco muestras recientes permiten estimar autonomía o tiempo de carga, y la potencia positiva se integra entre muestras válidas para mostrar la energía añadida durante la sesión.
+## Archivo
 
-La selección del canal no se basa solo en UUID: exige servicio `FFF0`, RX `FFF1` con Notify/Indicate y CCCD `2902`, y TX `FFF2` con Write/WriteWithoutResponse. Un perfil distinto se exporta, pero no recibe consultas.
+SQLite en WAL, esquema user_version 3, índices por dispositivo y tiempo y por sesión y tiempo. Las tablas anteriores se amplían. La migración calcula resúmenes una vez sin inventar energía en lecturas heredadas. No purga las filas antiguas de la versión 2. El valor histórico de diseño anterior a 3 puede corresponder al offset 13. Una sesión abierta al reiniciar se marca interrumpida.
 
-## Protocolo
+Una cola de hasta 128 entradas agrupa escrituras durante 1,05 s. Cada transacción incluye filas, energía de sesión, tramos de carga y descarga y tres resoluciones del archivo. Un cierre abrupto puede perder el lote pendiente. La limpieza se ejecuta al escribir, como máximo una vez por hora. Conserva 2, 7 o 30 días originales y el último registro por dispositivo, minutos durante 90 días, cuartos de hora durante 365 días y horas sin límite. Diagnósticos durante siete días.
 
-El parser valida framing, longitud, CRC y tipo esperado antes de interpretar datos. `PaceExReadQuery` es la frontera de seguridad: la app no expone bytes arbitrarios. Celdas y temperaturas se ensamblan desde el patrón intercalado observado en las pruebas de referencia.
+Por campo se guardan suma, número de valores, mínimo y máximo. Los promedios se ponderan por número de muestras. Se conservan primer y último instante, energía en ambas direcciones y milisegundos cubiertos. Las consultas de 1 y 6 h usan originales, 24 h y 7 d minutos, 30 y 90 d cuartos de hora y el total horas. La reducción adicional agrupa por tiempo. Los extremos visibles y la cobertura ayudan a distinguir promedios y lagunas. La frontera inicial se redondea al comienzo del intervalo de archivo. Un hueco dentro de un intervalo reducido puede aparecer como cobertura parcial.
 
-## Persistencia
+## Magnitudes derivadas
 
-`SqliteBatteryRepository` usa WAL y tablas locales para dispositivos, snapshots y diagnóstico. Evita filas por segundo: guarda al pasar 30 s o ante cambios significativos de SOC, voltaje, corriente, delta, alarma o estado. Frames se persisten únicamente mientras el modo diagnóstico de UI está activo.
-
-## Dependencias externas
-
-- `Microsoft.Maui.Controls`: framework UI oficial de MAUI 10.
-- `Microsoft.Extensions.Logging.Debug`: logging de desarrollo del template oficial.
-- `sqlite-net-pcl 1.11.285`: paquete recomendado por la documentación MAUI para SQLite local; publicación activa en julio de 2026 y compatibilidad calculada con `net10.0-android`.
-- xUnit/Test SDK/coverlet: solo pruebas.
-
-No se usa `Plugin.BLE`, CommunityToolkit ni librería de gráficos. Esto mantiene el transporte nativo y reduce superficie de dependencias.
-
-## Restricciones del MVP
-
-La conexión solo existe en primer plano. No hay servicio Android persistente, cuenta, nube o telemetría externa. La pantalla histórica inicial ofrece lista y CSV; visualizaciones agregadas y sesiones por apagón requieren primero datos reales suficientes.
+- Potencia en W = V × A. En cada sesión se integran trapecios con separación positiva de hasta 10 s. Al cambiar de signo se parte en dos triángulos en el cruce lineal por cero. Duplicados y muestras anteriores no avanzan el acumulador. Cada intervalo se atribuye al instante final, con hasta 10 s de incertidumbre en los límites diarios. El calendario agrupa horas UTC según la hora local de inicio.
+- Ciclos equivalentes = descarga observada / 7,68 kWh. Los tramos se dividen por signo, hueco y conexión. No indican disponibilidad de red.
+- Energía útil = (SOC menos reserva, mínimo cero) × capacidad completa en Ah × 25,6 V, con conversión de porcentaje y kWh. Si falta capacidad completa se asumen 300 Ah. Para autonomía se mezclan 80 % de la potencia media reciente y 20 % de la descarga histórica en esa hora, si existe. Se usan hasta 30 lecturas de la misma dirección. En carga se estima hasta el 100 %. Por debajo de 10 W no se estima duración. La banda usa desviación relativa acotada, con mínimo 35 % si hay menos de diez lecturas. No expresa una probabilidad calibrada.
+- Umbrales de atención descriptivos, sin valor de protección. Se señalan 45 °C, 30 mV, cambios de potencia superiores a 250 W entre las últimas tres lecturas y las siete previas, y desviaciones negativas de más de 15 mV en cinco intervalos o más y más del 25 % del rango. El último criterio depende de la resolución elegida.

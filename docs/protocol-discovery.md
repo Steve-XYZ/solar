@@ -2,7 +2,7 @@
 
 ## Nivel de evidencia
 
-La implementación es candidata, no soporte completo confirmado para la MUST LP16-24300. A 4 de agosto de 2026 se revisó `patman15/aiobmsble` en el commit `090e489c6c5034086957ea3dd0d9713d305e418e` y `patman15/BMS_BLE-HA` en `9c42c0ac61df046a26c6d5f1da54976684aa5f60`.
+La implementación es candidata, no soporte completo confirmado para la MUST LP16-24300. El 12 de diciembre de 2026 se revisó `patman15/aiobmsble` en el commit `76da1674a496600f388567d8779ea3ae949bef79` y `patman15/BMS_BLE-HA` en `ec3f6132a5468ee0ad42c740d332cafbca33b364`.
 
 Fuentes primarias:
 
@@ -10,7 +10,7 @@ Fuentes primarias:
 - [.NET MAUI 10: código específico de plataforma](https://learn.microsoft.com/dotnet/maui/platform-integration/invoke-platform-code?view=net-maui-10.0) y [SQLite local](https://learn.microsoft.com/dotnet/maui/data-cloud/database-sqlite?view=net-maui-10.0).
 - [`aiobmsble/pace_bms.py`](https://github.com/patman15/aiobmsble/blob/main/aiobmsble/bms/pace_bms.py), [pruebas PaceEX](https://github.com/patman15/aiobmsble/blob/main/tests/bms/test_pace_bms.py), [PR 59](https://github.com/patman15/aiobmsble/pull/59) e [issue 17](https://github.com/patman15/aiobmsble/issues/17).
 - [MUST LP16-48100 observada como PC-9662](https://github.com/patman15/BMS_BLE-HA/issues/521). Es evidencia de familia MUST/PaceEX, no prueba del modelo LP16-24300.
-- [Hard timeout de conexión en aiobmsble, PR 146](https://github.com/patman15/aiobmsble/pull/146). No se encontraron issues PaceEX recientes y específicos de Android; las medidas de estabilidad del MVP se basan además en las restricciones del encargo y el comportamiento general documentado por BMS_BLE-HA.
+- [Hard timeout de conexión en aiobmsble, PR 146](https://github.com/patman15/aiobmsble/pull/146). No se encontraron issues PaceEX recientes y específicos de Android; las medidas de estabilidad del transporte se basan además en las restricciones del encargo y el comportamiento general documentado por BMS_BLE-HA.
 
 ## Perfil candidato
 
@@ -38,28 +38,26 @@ Longitud total: `11 + N`. El CRC se calcula desde `9A` hasta el último byte del
 | Número de serie | `9A00000002000000A0C89D` |
 | Versiones | `9A00000001000000E4C89D` |
 
-No hay API pública para construir otro comando. En el MVP solo Dashboard invoca sistema y celdas; serie/versiones quedan disponibles para una futura lectura best-effort de metadatos.
+Solo se solicitan sistema y celdas. Se conserva la lista de cuatro lecturas preexistente. No se envían consultas de metadatos, pack o balanceo. Los decodificadores pasivos permiten verificar capturas en las pruebas sin habilitar nuevos comandos.
 
-## Campos interpretados
+## Matriz de evidencia
 
-Respuesta de sistema, offsets relativos al payload:
+La [tabla de PaceEX](https://github.com/patman15/aiobmsble/blob/76da1674a496600f388567d8779ea3ae949bef79/docs/pace_bms.md), el [decodificador](https://github.com/patman15/aiobmsble/blob/76da1674a496600f388567d8779ea3ae949bef79/aiobmsble/bms/pace_bms.py) y las [pruebas](https://github.com/patman15/aiobmsble/blob/76da1674a496600f388567d8779ea3ae949bef79/tests/bms/test_pace_bms.py) son evidencia de protocolo. El [manifiesto HA](https://github.com/patman15/BMS_BLE-HA/blob/ec3f6132a5468ee0ad42c740d332cafbca33b364/custom_components/bms_ble/manifest.json) depende de aiobmsble 1.0.0-beta.6 y no aporta una confirmación física independiente. La [ficha LP1600 de MUST](https://www.mustpower.com/product/lp1600-series-2-5630-72kwh/) incluye la familia de 25,6 V hasta 24300, Bluetooth, 300 Ah y protecciones. No publica en esa página el mapa de bytes BLE. Ningún campo tiene verificación física local.
 
-- pack count: byte 0;
-- corriente: bytes 1–4, signed int32 BE / 100;
-- voltaje: bytes 5–8, uint32 BE / 100;
-- capacidad restante: bytes 9–12, uint32 BE / 100 Ah;
-- capacidad de diseño: bytes 13–16, uint32 BE / 100 Ah;
-- SOC: byte 21; SOH: byte 22; ciclos: bytes 23–26 uint32 BE.
+Offsets relativos al payload salvo indicación. Enteros multibyte BE salvo máscara.
 
-Respuesta `0A02`: número de celdas en payload 3. Desde payload 4 se intercalan valores de 2 bytes con hueco de 2 bytes; las celdas se expresan en mV / 1000. Las primeras seis posiciones intercaladas se interpretan como temperaturas `(raw - 2731) / 10`; solo se conservan rangos plausibles. La prueba de referencia devuelve cuatro temperaturas válidas.
+| Respuesta | Campos | Evidencia y decisión |
+|---|---|---|
+| 0A00 | número de packs 0, corriente i32 1 /100 A, tensión u32 5 /100 V | Alta, código y prueba con −4,23 A y 53,01 V. Signo positivo de carga provisional. Cero packs puede identificar secundario con sistema vacío, se descarta como sistema inválido |
+| 0A00 | restante 9, completa 13, diseño 17, u32 /100 Ah | Restante y diseño altos. Completa media, figura en la tabla aunque el código upstream no la expone. Los dos campos son 100 Ah en el fixture. Se varía solo 13 con CRC recalculado para verificar que el diseño no cambie. Se conservan centésimas frente al truncado de diseño upstream |
+| 0A00 | SOC 21 y SOH 22 en %, ciclos u32 23 | Alta, prueba 74 %, 100 %, 239 ciclos |
+| 0A00 | máxima y mínima térmica de celda 45 y 49 | Alta, 22,7 y 22,2 °C en la prueba. Faltan en respuestas cortas |
+| 0A01 | corriente i16 1, tensión 3, restante 5, diseño 9, SOC 11, SOH 12, ciclos 13 | Alta, magnitudes de 16 bits /100 salvo porcentajes de un byte y ciclos enteros. Solo pasivo. La prueba da −3,84 A y 53,02 V. No mezclar con sistema. A diferencia de upstream no se sustituye el sistema vacío por un pack sin validar su consulta |
+| 0A02 | conteo 3, celda i en 4+4i, u16 mV | Alta para 16S. 8S sintético. Se muestran celdas del primer pack, no de todo un conjunto |
+| 0A02 | sensor i en 6+4i, i de 0 a 5 | Alta para posición, tipo por confirmar en MUST. Cuatro de celda, MOSFET, ambiente. Conversión térmica común (u16−2731)/10 °C. Fuera de −50 a 150 °C o ausente queda nulo en su índice |
+| 0A03 | u16 LE en 6, bit 0 para celda 1 | Pasivo, máscara 0x1FB7. No inferir balanceo a partir de extremos de voltaje |
+| 0002 y 0001 | serie con longitud en 0, firmware y hardware con longitudes en 1 y 56 | Pasivo, ASCII limitado por longitud. La petición de versiones está marcada como ausente de las trazas de upstream |
+| Alarmas y protecciones | sin offsets verificados | Desconocidas. El indicador problem calculado de HA no es una lectura del estado de protecciones |
+| Potencia, energía, autonomía, dispersión, ciclos equivalentes | calculados | Véanse fórmulas y limitaciones en [arquitectura](architecture.md) |
 
-## Desconocido o no confirmado
-
-- Que la LP16-24300 exponga exactamente esos UUID y comandos.
-- Write con respuesta frente a WriteWithoutResponse en este módulo BLE.
-- Convención de signo de corriente en esta batería concreta.
-- Alarmas/problem code, capacidad completa, packs paralelos, firmware y hardware.
-- Número/orden real de sensores de temperatura en el modelo 8S.
-- Campos de energía de carga/descarga y sesiones por apagón.
-
-La captura necesaria es un JSON GATT y pares TX/RX de sistema/celdas comparados con BMS-TOOL, con carga, descarga y reposo conocidos.
+Se necesitan capturas autorizadas separadas por estado de operación y comparación temporal con BMS-TOOL. Para comprobar consultas adicionales se requiere primero documentación de lectura y compatibilidad con el modelo. No probar por ensayo y error.

@@ -1,0 +1,248 @@
+<!doctype html>
+<html lang="es">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width,initial-scale=1" />
+    <meta
+      http-equiv="Content-Security-Policy"
+      content="default-src 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline'"
+    />
+    <style>
+      /*css*/
+    </style>
+  </head>
+  <body>
+    <header>
+      <strong
+        ><svg width="27" height="27" viewBox="0 0 30 30" aria-hidden="true">
+          <circle
+            cx="15"
+            cy="15"
+            r="9"
+            stroke="currentColor"
+            fill="none"
+            stroke-width="5"
+            stroke-dasharray="3 2"
+          />
+          <circle cx="15" cy="15" r="5" fill="currentColor" /></svg
+        >Solar Master</strong
+      ><button id="link" onclick="connection()">Iniciando…</button>
+    </header>
+    <div role="alert" id="notice" hidden></div>
+    <main>
+      <section>
+        <div class="row">
+          <h1>Resumen</h1>
+          <small id="age"></small>
+        </div>
+        <article class="hero">
+          <div class="dial">
+            <svg viewBox="0 0 200 166" aria-hidden="true">
+              <path class="track" d="M32 146A85 85 0 1 1 168 146" />
+              <path
+                id="arc"
+                pathLength="100"
+                stroke-dasharray="0 100"
+                d="M32 146A85 85 0 1 1 168 146"
+              />
+            </svg>
+            <div>
+              <small>BATERÍA</small><strong id="soc">—</strong
+              ><span id="flow">Sin datos</span>
+            </div>
+          </div>
+          <div class="est">
+            <small>Energía útil</small><b id="energy">—</b
+            ><small id="eta">Autonomía</small><b id="duration">—</b
+            ><small id="confidence"></small>
+          </div>
+        </article>
+        <p id="empty">Conecta una batería para ver las primeras lecturas.</p>
+        <div class="row power">
+          <div><small>Potencia · CC</small><b id="power">—</b></div>
+          <canvas id="spark" aria-label="Potencia reciente"></canvas>
+        </div>
+        <div id="electric" class="stats"></div>
+        <button class="wide" onclick="tab(2)">
+          <div class="row">
+            <h2>Equilibrio de celdas</h2>
+            <b id="spread">—</b> ›
+          </div>
+          <div id="bars"></div>
+        </button>
+        <h2>Energía de hoy</h2>
+        <div class="stats today"></div>
+        <p id="risk"></p>
+      </section>
+      <section hidden>
+        <h1>Energía</h1>
+        <div class="stats today"></div>
+        <div id="energyPlot"></div>
+        <div id="summary"></div>
+        <h2>Descarga por hora</h2>
+        <div id="distribution"></div>
+        <h2>Calendario · últimas 12 semanas</h2>
+        <div id="heat"></div>
+        <p id="day">Toca un día para inspeccionarlo.</p>
+        <h2>Sesiones observadas</h2>
+        <p>
+          Últimos ocho tramos completos o en curso que coinciden con el rango.
+          Una descarga no confirma un corte de red.
+        </p>
+        <div id="sessions"></div>
+        <h2>Calcula tu autonomía</h2>
+        <article id="calc">
+          <label
+            >SOC actual <output></output
+            ><input type="range" id="level" value="80"
+          /></label>
+          <label
+            >Reserva mínima <output></output
+            ><input
+              type="range"
+              id="reserve"
+              max="100"
+              value="10"
+              onchange="send('reserve/' + this.value)"
+          /></label>
+          <label
+            >Capacidad útil (kWh)<input
+              id="capacity"
+              type="number"
+              value="7.68"
+              min=".1"
+              max="100"
+              step=".01"
+          /></label>
+          <label
+            >Potencia (W)<input type="number" id="load" min="1" value="500"
+          /></label>
+          <div class="row">
+            <button onclick="scenario(100)">100 W</button
+            ><button onclick="scenario(500)">500 W</button
+            ><button onclick="scenario(1500)">1,5 kW</button>
+          </div>
+          <label>Carga de CA<input type="checkbox" id="ac" /></label>
+          <label
+            >Eficiencia del inversor <output></output
+            ><input type="range" min="50" value="92" id="eff"
+          /></label>
+          <b id="result"></b>
+          <p>
+            Potencia constante. Sin aportes externos. La reserva solo afecta al
+            cálculo.
+          </p>
+        </article>
+      </section>
+      <section hidden>
+        <h1>Celdas</h1>
+        <p id="cellAge"></p>
+        <div id="cellList"></div>
+        <p>
+          Los extremos indican posición relativa. Una diferencia puntual no
+          confirma un desequilibrio sostenido. Balanceo activo sin verificar.
+        </p>
+        <h2>Temperaturas</h2>
+        <div id="temps"></div>
+        <div id="cellPlot"></div>
+        <h2>Desviación frente a la media</h2>
+        <p>Últimos intervalos · azul por debajo, ámbar por encima.</p>
+        <div id="matrix"></div>
+        <p id="weak"></p>
+      </section>
+      <section hidden>
+        <h1>Sistema</h1>
+        <article>
+          <h2>MUST LP16-24300</h2>
+          <p>Perfil nominal · 8S · 25,6 V · 300 Ah · 7,68 kWh</p>
+          <div id="hardware"></div>
+          <p>
+            Serie, firmware, hardware y protecciones sin verificar. Alarmas
+            desconocidas.
+          </p>
+        </article>
+        <h2>Monitorización</h2>
+        <label
+          >Reconectar automáticamente<input
+            type="checkbox"
+            id="auto"
+            onchange="toggle(this)"
+        /></label>
+        <label
+          >Segundo plano · esta conexión<input
+            type="checkbox"
+            id="bg"
+            onchange="toggle(this)"
+        /></label>
+        <label
+          >Modo oscuro<input id="dark" type="checkbox" onchange="toggle(this)"
+        /></label>
+        <label
+          >Resolución original<select
+            id="days"
+            onchange="send('days/' + this.value)"
+          >
+            <option value="2">48 horas</option>
+            <option value="7">7 días</option>
+            <option value="30">30 días</option>
+          </select></label
+        >
+        <p>
+          Minutos durante 90 días · cuartos de hora durante un año · horas sin
+          límite.
+        </p>
+        <button class="primary" id="manage" onclick="connection()">
+          Buscar batería
+        </button>
+        <h2>Diagnóstico</h2>
+        <button id="refresh" onclick="send('refresh')">
+          Actualizar lectura
+        </button>
+        <div id="metrics"></div>
+        <div class="actions">
+          <button onclick="send('diagnostics')">Perfil GATT y tramas</button
+          ><button onclick="send('info')">Información</button
+          ><button onclick="send('recent')">Lecturas recientes</button>
+        </div>
+        <h2>Datos locales</h2>
+        <p>
+          Exporta lecturas originales o guarda todo el historial en una copia
+          SQLite. Elige un destino local.
+        </p>
+        <div class="actions">
+          <button onclick="send('csv')">Exportar CSV</button
+          ><button onclick="send('json')">Exportar JSON</button
+          ><button onclick="send('backup')">Guardar copia</button
+          ><button onclick="send('restore')">Restaurar copia</button>
+        </div>
+      </section>
+      <article id="plot" hidden>
+        <div id="ranges"></div>
+        <select
+          id="metric"
+          aria-label="Serie histórica"
+          onchange="resetPlot()"
+        ></select>
+        <label id="compare"
+          >SOC · 0–100 %<input
+            type="checkbox"
+            id="overlay"
+            onchange="draw()" /></label
+        ><canvas id="chart" aria-label="Histórico interactivo"></canvas>
+        <div id="tooltip" aria-live="polite"></div>
+        <div class="row">
+          <button aria-label="Anterior" onclick="move(-1)">‹</button
+          ><button onclick="zoom(0.5)">−</button
+          ><button onclick="resetPlot()">Todo</button
+          ><button onclick="zoom(2)">+</button
+          ><button aria-label="Siguiente" onclick="move(1)">›</button>
+        </div>
+        <p id="coverage"></p>
+      </article>
+    </main>
+    <nav></nav>
+    <script>
+      /*js*/
+    </script>
+  </body>
+</html>

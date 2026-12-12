@@ -6,18 +6,32 @@ public sealed class PaceExProtocolTests
 {
     // Anonymized frame from patman15/aiobmsble tests, Apache-2.0.
     private static readonly byte[] SystemFrame = Convert.FromHexString(
-        "9A00000A0000003301FFFFFE59000014B500001CE800002710000027104A64000000EF000000000000000001080CEF01100CEC01030B8E01010B8999169D");
+        "9A00000A0000003301FFFFFE59000014B500001CE800002710000027104A64000000EF000000000000000001080CEF01100CEC01030B8E01010B8999169D"
+    );
 
     private static readonly byte[] CellFrame = Convert.FromHexString(
-        "9A00000A020000440214B6100CEE0B890CEC0B8B0CEE0B8E0CEF0B8B0CEF00000CEE00000CEF00000CEF00000CEF00000CF000000CEF00000CEE00000CEE00000CEF00000CEE00000CEC000032A19D");
+        "9A00000A020000440214B6100CEE0B890CEC0B8B0CEE0B8E0CEF0B8B0CEF00000CEE00000CEF00000CEF00000CEF00000CF000000CEF00000CEE00000CEE00000CEF00000CEE00000CEC000032A19D"
+    );
 
     [Fact]
     public void ReadOnlyCommandsMatchReferenceFrames()
     {
-        Assert.Equal("9A00000A0000000019519D", Convert.ToHexString(PaceExCommands.Build(PaceExReadQuery.SystemTelemetry)));
-        Assert.Equal("9A00000A020000020101289C9D", Convert.ToHexString(PaceExCommands.Build(PaceExReadQuery.CellTelemetry)));
-        Assert.Equal("9A00000002000000A0C89D", Convert.ToHexString(PaceExCommands.Build(PaceExReadQuery.SerialNumber)));
-        Assert.Equal("9A00000001000000E4C89D", Convert.ToHexString(PaceExCommands.Build(PaceExReadQuery.VersionInformation)));
+        Assert.Equal(
+            "9A00000A0000000019519D",
+            Convert.ToHexString(PaceExCommands.Build(PaceExReadQuery.SystemTelemetry))
+        );
+        Assert.Equal(
+            "9A00000A020000020101289C9D",
+            Convert.ToHexString(PaceExCommands.Build(PaceExReadQuery.CellTelemetry))
+        );
+        Assert.Equal(
+            "9A00000002000000A0C89D",
+            Convert.ToHexString(PaceExCommands.Build(PaceExReadQuery.SerialNumber))
+        );
+        Assert.Equal(
+            "9A00000001000000E4C89D",
+            Convert.ToHexString(PaceExCommands.Build(PaceExReadQuery.VersionInformation))
+        );
     }
 
     [Fact]
@@ -46,7 +60,11 @@ public sealed class PaceExProtocolTests
         var now = DateTimeOffset.UtcNow;
 
         Assert.Empty(assembler.Append(SystemFrame.AsSpan(0, 17), now, TimeSpan.FromSeconds(2)));
-        var frames = assembler.Append(SystemFrame.AsSpan(17), now.AddMilliseconds(20), TimeSpan.FromSeconds(2));
+        var frames = assembler.Append(
+            SystemFrame.AsSpan(17),
+            now.AddMilliseconds(20),
+            TimeSpan.FromSeconds(2)
+        );
 
         var frame = Assert.Single(frames);
         Assert.Equal(SystemFrame, frame.Bytes.ToArray());
@@ -74,7 +92,12 @@ public sealed class PaceExProtocolTests
         var now = DateTimeOffset.UtcNow;
         assembler.Append(SystemFrame.AsSpan(0, 9), now, TimeSpan.FromSeconds(1));
 
-        var frames = assembler.Append(SystemFrame, now.AddSeconds(2), TimeSpan.FromSeconds(1), messages.Add);
+        var frames = assembler.Append(
+            SystemFrame,
+            now.AddSeconds(2),
+            TimeSpan.FromSeconds(1),
+            messages.Add
+        );
 
         Assert.Single(frames);
         Assert.Contains(messages, message => message.Contains("timeout", StringComparison.Ordinal));
@@ -83,8 +106,14 @@ public sealed class PaceExProtocolTests
     [Fact]
     public void ParsesSignedSystemTelemetryAndScales()
     {
-        Assert.True(PaceExFrame.TryParse(SystemFrame, out var frame, out var frameError), frameError);
-        Assert.True(PaceExParser.TryParseSystem(frame!, out var telemetry, out var parseError), parseError);
+        Assert.True(
+            PaceExFrame.TryParse(SystemFrame, out var frame, out var frameError),
+            frameError
+        );
+        Assert.True(
+            PaceExParser.TryParseSystem(frame!, out var telemetry, out var parseError),
+            parseError
+        );
 
         Assert.NotNull(telemetry);
         Assert.Equal(-4.23, telemetry.CurrentAmps, 2);
@@ -100,7 +129,10 @@ public sealed class PaceExProtocolTests
     public void ParsesInterleavedCellsAndTemperatures()
     {
         Assert.True(PaceExFrame.TryParse(CellFrame, out var frame, out var frameError), frameError);
-        Assert.True(PaceExParser.TryParseCells(frame!, out var telemetry, out var parseError), parseError);
+        Assert.True(
+            PaceExParser.TryParseCells(frame!, out var telemetry, out var parseError),
+            parseError
+        );
 
         Assert.NotNull(telemetry);
         Assert.Equal(16, telemetry.CellVoltages.Count);
@@ -129,7 +161,10 @@ public sealed class PaceExProtocolTests
 
         var bytes = BuildResponse([0, 0, 0x0A, 2, 0, 0], payload);
         Assert.True(PaceExFrame.TryParse(bytes, out var frame, out var frameError), frameError);
-        Assert.True(PaceExParser.TryParseCells(frame!, out var telemetry, out var parseError), parseError);
+        Assert.True(
+            PaceExParser.TryParseCells(frame!, out var telemetry, out var parseError),
+            parseError
+        );
 
         Assert.NotNull(telemetry);
         Assert.Equal(8, telemetry.CellVoltages.Count);
@@ -167,5 +202,54 @@ public sealed class PaceExProtocolTests
         frame[^1] = PaceExFrame.EndByte;
         RewriteCrc(frame);
         return frame;
+    }
+
+    [Fact]
+    public void CapacitiesAndThermalExtremes()
+    {
+        var bytes = SystemFrame.ToArray();
+        bytes[8 + 16] = 0;
+        RewriteCrc(bytes);
+        Assert.True(PaceExFrame.TryParse(bytes, out var frame, out _));
+        Assert.True(PaceExParser.TryParseSystem(frame!, out var s, out _));
+        Assert.Equal(99.84, s!.FullCapacityAh);
+        Assert.Equal(100, s.DesignedCapacityAh);
+        Assert.Equal(22.7, s.MaxTemperature);
+        Assert.Equal(22.2, s.MinTemperature);
+    }
+
+    // MockPaceBleakClient, aiobmsble 76da167, Apache 2.0.
+    [Fact]
+    public void PassiveDecoders()
+    {
+        static PaceExFrame Frame(string hex)
+        {
+            Assert.True(PaceExFrame.TryParse(Convert.FromHexString(hex), out var f, out _));
+            return f!;
+        }
+        var pack = PaceExParser.DecodePack(
+            Frame(
+                "9a00000a0100002b02fe8014b61cff271027104a6400ef000000000000000014d70000030b8e010b890b930b9c0a0cf0100ceca4b49d"
+            )
+        );
+        Assert.Equal(-3.84, pack!.CurrentAmps);
+        Assert.Equal(53.02, pack.PackVoltageVolts);
+        Assert.Equal(
+            (ushort)0x1fb7,
+            PaceExParser.BalanceMask(Frame("9a00000a0300000d020000260600b71f0000000000fceb9d"))
+        );
+        var version = PaceExParser.Metadata(
+            Frame(
+                "9a00000001000043001550313653313030412d33313931362d312e303600002050313653313030412d33313931362d312e30362d3030310000000000000000000a323139333956313430006ca79d"
+            )
+        );
+        Assert.Equal("21939V140", version.Hardware);
+        Assert.Equal("P16S100A-31916-1.06", version.Firmware);
+        Assert.Equal(
+            "123456789012Z",
+            PaceExParser
+                .Metadata(Frame("9a0000000200000e0d3132333435363738393031325a7d7d9d"))
+                .Serial
+        );
     }
 }

@@ -10,7 +10,7 @@
     <Grid
         x:Name="PageRoot"
         Padding="18,14,18,14"
-        BackgroundColor="{StaticResource WarmWhite}"
+        BackgroundColor="{AppThemeBinding Light={StaticResource WarmWhite}, Dark=#081322}"
         RowDefinitions="Auto,*">
 
         <Grid ColumnDefinitions="Auto,*,Auto" HeightRequest="54">
@@ -37,7 +37,7 @@
                 HeightRequest="46"
                 Padding="0"
                 Text="&#xF142;"
-                TextColor="{StaticResource Navy}"
+                TextColor="{AppThemeBinding Light={StaticResource Navy}, Dark=#F1F7FF}"
                 WidthRequest="46">
                 <Button.Shadow>
                     <Shadow Brush="#180C2754" Offset="0,5" Opacity="0.7" Radius="12" />
@@ -151,7 +151,7 @@
                         <Border
                             Grid.RowSpan="3"
                             Padding="0"
-                            BackgroundColor="{StaticResource MintLight}"
+                            BackgroundColor="{AppThemeBinding Light={StaticResource MintLight}, Dark=#153F3A}"
                             Stroke="Transparent"
                             StrokeShape="RoundRectangle 20">
                             <Label
@@ -220,7 +220,7 @@
                     <Label
                         FontSize="12"
                         Text="Acércate al BMS para conectar"
-                        TextColor="{StaticResource TextSecondary}" />
+                        TextColor="{AppThemeBinding Light={StaticResource TextSecondary}, Dark=#AEC1D6}" />
                 </HorizontalStackLayout>
             </Grid>
         </Grid>
@@ -244,7 +244,7 @@
             BackgroundColor="White"
             HorizontalOptions="End"
             IsVisible="False"
-            Stroke="{StaticResource Hairline}"
+            Stroke="{AppThemeBinding Light={StaticResource Hairline}, Dark=#29405A}"
             StrokeShape="RoundRectangle 18"
             VerticalOptions="Start"
             WidthRequest="218"
@@ -258,7 +258,7 @@
                     FontFamily="OpenSansSemibold"
                     FontSize="12"
                     Text="MÁS INFORMACIÓN"
-                    TextColor="{StaticResource TextSecondary}" />
+                    TextColor="{AppThemeBinding Light={StaticResource TextSecondary}, Dark=#AEC1D6}" />
                 <Button Clicked="OnCellsClicked" Style="{StaticResource MenuButton}" Text="Celdas">
                     <Button.ImageSource><FontImageSource FontFamily="FontAwesomeSolid" Glyph="&#xF240;" Color="{StaticResource Primary}" Size="17" /></Button.ImageSource>
                 </Button>

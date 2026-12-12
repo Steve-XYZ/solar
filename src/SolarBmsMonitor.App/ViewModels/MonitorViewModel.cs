@@ -11,8 +11,103 @@ namespace SolarBmsMonitor.App.ViewModels;
 
 public sealed class MonitorViewModel : ObservableObject, IDisposable
 {
-    private static readonly JsonSerializerOptions IndentedJsonOptions = new() { WriteIndented = true };
-    private static readonly TimeSpan TelemetryRefreshInterval = TimeSpan.FromSeconds(5);
+    private static readonly JsonSerializerOptions IndentedJsonOptions = new()
+    {
+        WriteIndented = true,
+    };
+    public double? HistoricalLoad { get; set; }
+    public double Reserve { get; set; } = Preferences.Get("reserve", 10d);
+    public Forecast? Prediction =>
+        Snapshot?.StateOfChargePercent is double soc
+            ? Forecast.Estimate(
+                soc,
+                Reserve,
+                (Snapshot.FullCapacityAh ?? 300) * .0256,
+                _recentPower,
+                HistoricalLoad
+            )
+            : null;
+    private bool manual;
+    private readonly ReconnectBudget budget = new();
+    private CancellationTokenSource? retry;
+    public bool Suspended { get; set; }
+
+    public async Task ResumeAsync()
+    {
+        Suspended = false;
+        try
+        {
+            if (
+                !manual
+                && Preferences.Get("auto", false)
+                && !IsConnected
+                && !IsConnecting
+                && !IsScanning
+                && _bleService.Availability == BleAvailability.Ready
+                && Preferences.Get("device", "") is { Length: > 0 } id
+            )
+                await ConnectAsync(
+                    new BleDevice(Preferences.Get("name", "PC"), id, 0, DateTimeOffset.UtcNow)
+                );
+        }
+        catch (Exception ex)
+        {
+            StatusMessage = ex.Message;
+        }
+    }
+
+    public void CancelRetry()
+    {
+        retry?.Cancel();
+        retry = null;
+    }
+
+    private async Task RetryAsync()
+    {
+        CancelRetry();
+        if (manual || Suspended || !Preferences.Get("auto", false))
+            return;
+        var delay = budget.AfterLoss(Environment.TickCount64);
+        if (delay == null)
+        {
+            StatusMessage = "Límite de reconexiones alcanzado";
+            return;
+        }
+        var token = retry = new();
+        try
+        {
+            await Task.Delay(delay.Value, token.Token);
+            await ResumeAsync();
+        }
+        catch (OperationCanceledException) { }
+        catch (Exception e)
+        {
+            StatusMessage = e.Message;
+        }
+        finally
+        {
+            if (retry == token)
+                retry = null;
+            token.Dispose();
+        }
+    }
+
+    public async Task LoadCacheAsync()
+    {
+        await _repository.InitializeAsync(default);
+        var id = Preferences.Get("device", "");
+        if (id.Length == 0)
+            id = await ((Services.SqliteBatteryRepository)_repository).LatestAsync();
+        if (string.IsNullOrEmpty(id))
+            return;
+        var rows = await _repository.GetRecentSnapshotsAsync(id, 100, null, default);
+        if (!IsConnected && Snapshot == null && rows.Count > 0)
+        {
+            Snapshot = rows[0] with { IsStale = true };
+            foreach (var row in rows)
+                History.Add(row);
+        }
+    }
 
     // Shared by the estimate texts and by the precision dot beside them, so a
     // duration and its marker can never disagree about being on screen.
@@ -44,7 +139,8 @@ public sealed class MonitorViewModel : ObservableObject, IDisposable
     public MonitorViewModel(
         IBleMonitorService bleService,
         IBatteryRepository repository,
-        IExportService exportService)
+        IExportService exportService
+    )
     {
         _bleService = bleService;
         _repository = repository;
@@ -70,7 +166,8 @@ public sealed class MonitorViewModel : ObservableObject, IDisposable
             _ => MainThread.BeginInvokeOnMainThread(NotifyFreshnessProperties),
             null,
             TimeSpan.FromSeconds(5),
-            TimeSpan.FromSeconds(5));
+            TimeSpan.FromSeconds(5)
+        );
     }
 
     public ObservableCollection<BleDevice> Devices { get; }
@@ -198,38 +295,35 @@ public sealed class MonitorViewModel : ObservableObject, IDisposable
 
     public bool HasFeaturedDevice => FeaturedDevice is not null;
 
-    public string ConnectionHeadline => IsConnecting
-        ? "Conectando con tu batería"
-        : HasFeaturedDevice
-            ? "Batería encontrada"
-            : IsScanning
-                ? "Buscando tu batería"
-                : LastScanOutcome switch
-                {
-                    BleScanOutcome.PermissionDenied => "Permiso necesario",
-                    BleScanOutcome.BluetoothDisabled => "Activa Bluetooth",
-                    BleScanOutcome.Unsupported => "Bluetooth no disponible",
-                    BleScanOutcome.RetryLimitReached => "No encontramos tu batería",
-                    BleScanOutcome.TransientFailure => "No pudimos buscar",
-                    _ => "Buscando tu batería",
-                };
+    public string ConnectionHeadline =>
+        IsConnecting ? "Conectando con tu batería"
+        : HasFeaturedDevice ? "Batería encontrada"
+        : IsScanning ? "Buscando tu batería"
+        : LastScanOutcome switch
+        {
+            BleScanOutcome.PermissionDenied => "Permiso necesario",
+            BleScanOutcome.BluetoothDisabled => "Activa Bluetooth",
+            BleScanOutcome.Unsupported => "Bluetooth no disponible",
+            BleScanOutcome.RetryLimitReached => "No encontramos tu batería",
+            BleScanOutcome.TransientFailure => "No pudimos buscar",
+            _ => "Buscando tu batería",
+        };
 
-    public string ConnectionSubheadline => IsConnecting
-        ? "Verificando el canal seguro de solo lectura"
-        : HasFeaturedDevice
-            ? "La encontramos cerca de ti"
-            : IsScanning
-                ? "El escaneo comenzó automáticamente"
-                : LastScanOutcome switch
-                {
-                    BleScanOutcome.PermissionDenied => "Concede el permiso de dispositivos cercanos",
-                    BleScanOutcome.BluetoothDisabled => "Enciéndelo y vuelve a esta pantalla",
-                    BleScanOutcome.Unsupported => "Este dispositivo no ofrece Bluetooth Low Energy",
-                    BleScanOutcome.RetryLimitReached => "Acércate al BMS y vuelve a esta pantalla para reintentar",
-                    BleScanOutcome.TransientFailure => "Reintentaremos con una espera gradual",
-                    BleScanOutcome.NoDeviceFound => "No detectamos ningún dispositivo PC-* cercano",
-                    _ => "Preparando un nuevo escaneo",
-                };
+    public string ConnectionSubheadline =>
+        IsConnecting ? "Verificando el canal seguro de solo lectura"
+        : HasFeaturedDevice ? "La encontramos cerca de ti"
+        : IsScanning ? "El escaneo comenzó automáticamente"
+        : LastScanOutcome switch
+        {
+            BleScanOutcome.PermissionDenied => "Concede el permiso de dispositivos cercanos",
+            BleScanOutcome.BluetoothDisabled => "Enciéndelo y vuelve a esta pantalla",
+            BleScanOutcome.Unsupported => "Este dispositivo no ofrece Bluetooth Low Energy",
+            BleScanOutcome.RetryLimitReached =>
+                "Acércate al BMS y vuelve a esta pantalla para reintentar",
+            BleScanOutcome.TransientFailure => "Reintentaremos con una espera gradual",
+            BleScanOutcome.NoDeviceFound => "No detectamos ningún dispositivo PC-* cercano",
+            _ => "Preparando un nuevo escaneo",
+        };
 
     private BleScanOutcome? LastScanOutcome
     {
@@ -249,59 +343,61 @@ public sealed class MonitorViewModel : ObservableObject, IDisposable
 
     public string ConnectionActionText => IsConnecting ? "Conectando…" : "Toca para conectar";
 
-    public string SignalStrengthText => FeaturedDevice?.Rssi switch
-    {
-        >= -60 => "Señal fuerte",
-        >= -75 => "Buena señal",
-        null => "Buscando señal",
-        _ => "Señal débil",
-    };
+    public string SignalStrengthText =>
+        FeaturedDevice?.Rssi switch
+        {
+            >= -60 => "Señal fuerte",
+            >= -75 => "Buena señal",
+            null => "Buscando señal",
+            _ => "Señal débil",
+        };
 
-    public double SignalProgress => FeaturedDevice is null
-        ? 0
-        : Math.Clamp((FeaturedDevice.Rssi + 100d) / 50d, 0.12d, 1d);
+    public double SignalProgress =>
+        FeaturedDevice is null ? 0 : Math.Clamp((FeaturedDevice.Rssi + 100d) / 50d, 0.12d, 1d);
 
     public string ConnectedDeviceText => SelectedDevice?.Name ?? "BMS conectado";
 
-    public string StateOfChargeText => Snapshot?.StateOfChargePercent is { } stateOfCharge
-        ? $"{stateOfCharge:F0}%"
-        : "--%";
+    public string StateOfChargeText =>
+        Snapshot?.StateOfChargePercent is { } stateOfCharge ? $"{stateOfCharge:F0}%" : "--%";
 
-    public double StateOfChargeProgress => Math.Clamp((Snapshot?.StateOfChargePercent ?? 0) / 100d, 0, 1);
+    public double StateOfChargeProgress =>
+        Math.Clamp((Snapshot?.StateOfChargePercent ?? 0) / 100d, 0, 1);
 
-    public string VoltageText => Snapshot?.PackVoltageVolts is { } voltage ? $"{voltage:F2} V" : "-- V";
+    public string VoltageText =>
+        Snapshot?.PackVoltageVolts is { } voltage ? $"{voltage:F2} V" : "-- V";
 
     public string CurrentText => Snapshot?.CurrentAmps is { } current ? $"{current:F2} A" : "-- A";
 
-    public string RemainingEnergyText => EnergyEstimate is { } estimate
-        ? $"{estimate.RemainingKilowattHours:F2} kWh"
-        : "-- kWh";
+    public string RemainingEnergyText =>
+        EnergyEstimate is { } estimate ? $"{estimate.RemainingKilowattHours:F2} kWh" : "-- kWh";
 
-    public string CycleCountText => Snapshot?.CycleCount is { } cycleCount
-        ? $"{cycleCount:N0}"
-        : "--";
+    public string CycleCountText =>
+        Snapshot?.CycleCount is { } cycleCount ? $"{cycleCount:N0}" : "--";
 
     /// <summary>
     /// Health is reported as state of health only while the BMS returns a
     /// plausible value; otherwise the same card shows the capacity pair, which
     /// this battery always reports.
     /// </summary>
-    private BatteryHealthSummary HealthSummary => BatteryHealth.Summarize(
-        Snapshot?.StateOfHealthPercent,
-        Snapshot?.RemainingCapacityAh,
-        Snapshot?.FullCapacityAh ?? Snapshot?.DesignedCapacityAh,
-        Snapshot?.CycleCount);
+    private BatteryHealthSummary HealthSummary =>
+        BatteryHealth.Summarize(
+            Snapshot?.StateOfHealthPercent,
+            Snapshot?.RemainingCapacityAh,
+            Snapshot?.FullCapacityAh ?? Snapshot?.DesignedCapacityAh,
+            Snapshot?.CycleCount
+        );
 
-    public string HealthTitle => HealthSummary.Mode == BatteryHealthMode.StateOfHealth
-        ? "Salud"
-        : "Capacidad";
+    public string HealthTitle =>
+        HealthSummary.Mode == BatteryHealthMode.StateOfHealth ? "Salud" : "Capacidad";
 
-    public string HealthValueText => HealthSummary switch
-    {
-        { Mode: BatteryHealthMode.StateOfHealth, StateOfHealthPercent: { } soh } => $"{soh:F0} %",
-        { RemainingCapacityAh: { } remaining } => $"{remaining:F0} Ah",
-        _ => "sin datos",
-    };
+    public string HealthValueText =>
+        HealthSummary switch
+        {
+            { Mode: BatteryHealthMode.StateOfHealth, StateOfHealthPercent: { } soh } =>
+                $"{soh:F0} %",
+            { RemainingCapacityAh: { } remaining } => $"{remaining:F0} Ah",
+            _ => "sin datos",
+        };
 
     public string HealthDetailText
     {
@@ -311,7 +407,10 @@ public sealed class MonitorViewModel : ObservableObject, IDisposable
             var parts = new List<string>(2);
             if (summary.Mode == BatteryHealthMode.StateOfHealth)
             {
-                if (summary is { RemainingCapacityAh: { } remaining, ReferenceCapacityAh: { } reference })
+                if (
+                    summary is
+                    { RemainingCapacityAh: { } remaining, ReferenceCapacityAh: { } reference }
+                )
                 {
                     parts.Add($"{remaining:F0} / {reference:F0} Ah");
                 }
@@ -330,19 +429,21 @@ public sealed class MonitorViewModel : ObservableObject, IDisposable
         }
     }
 
-    private CellBalanceLevel CellBalanceLevelValue => CellBalance.Evaluate(Snapshot?.CellDeltaMillivolts);
+    private CellBalanceLevel CellBalanceLevelValue =>
+        CellBalance.Evaluate(Snapshot?.CellDeltaMillivolts);
 
     /// <summary>
     /// Empty while there is no cell frame: the value beside it already reads
     /// "sin datos" and saying it twice is the noise this screen is shedding.
     /// </summary>
-    public string CellBalanceStatusText => CellBalanceLevelValue switch
-    {
-        CellBalanceLevel.Balanced => "Equilibrado",
-        CellBalanceLevel.Acceptable => "Aceptable",
-        CellBalanceLevel.Review => "Conviene revisar",
-        _ => string.Empty,
-    };
+    public string CellBalanceStatusText =>
+        CellBalanceLevelValue switch
+        {
+            CellBalanceLevel.Balanced => "Equilibrado",
+            CellBalanceLevel.Acceptable => "Aceptable",
+            CellBalanceLevel.Review => "Conviene revisar",
+            _ => string.Empty,
+        };
 
     public bool CellBalanceIsAcceptable => CellBalanceLevelValue == CellBalanceLevel.Acceptable;
 
@@ -352,33 +453,40 @@ public sealed class MonitorViewModel : ObservableObject, IDisposable
     /// True only when the estimate card is showing an actual duration; the
     /// precision dot must not appear next to "En reposo" or "Calculando…".
     /// </summary>
-    private bool PrimaryEstimateShowsDuration => Snapshot?.ChargeState switch
-    {
-        ChargeState.Charging => Snapshot.StateOfChargePercent is not >= FullChargePercent &&
-            EnergyEstimate?.ChargeTimeHours is not null,
-        ChargeState.Discharging => Snapshot.StateOfChargePercent is not <= EmptyChargePercent &&
-            EnergyEstimate?.RuntimeHours is not null,
-        _ => false,
-    };
+    private bool PrimaryEstimateShowsDuration =>
+        Snapshot?.ChargeState switch
+        {
+            ChargeState.Charging => Snapshot.StateOfChargePercent is not >= FullChargePercent
+                && EnergyEstimate?.ChargeTimeHours is not null,
+            ChargeState.Discharging => Snapshot.StateOfChargePercent is not <= EmptyChargePercent
+                && EnergyEstimate?.RuntimeHours is not null,
+            _ => false,
+        };
 
-    public bool HasEstimatePrecision => PrimaryEstimateShowsDuration &&
-        EnergyEstimate?.Precision is EstimatePrecision.Stable or EstimatePrecision.Approximate;
+    public bool HasEstimatePrecision =>
+        PrimaryEstimateShowsDuration
+        && EnergyEstimate?.Precision is EstimatePrecision.Stable or EstimatePrecision.Approximate;
 
-    public bool EstimateIsApproximate => HasEstimatePrecision &&
-        EnergyEstimate?.Precision == EstimatePrecision.Approximate;
+    public bool EstimateIsApproximate =>
+        HasEstimatePrecision && EnergyEstimate?.Precision == EstimatePrecision.Approximate;
 
     public bool HasActiveAlarms => Snapshot?.Alarms.Any(alarm => alarm.IsActive) == true;
 
-    public string ActiveAlarmsText => Snapshot is null
-        ? string.Empty
-        : string.Join(" · ", Snapshot.Alarms.Where(alarm => alarm.IsActive).Select(alarm => alarm.Description));
+    public string ActiveAlarmsText =>
+        Snapshot is null
+            ? string.Empty
+            : string.Join(
+                " · ",
+                Snapshot.Alarms.Where(alarm => alarm.IsActive).Select(alarm => alarm.Description)
+            );
 
-    public string PowerFlowTitle => Snapshot?.ChargeState switch
-    {
-        ChargeState.Charging => "Entrando ahora",
-        ChargeState.Discharging => "Consumo ahora",
-        _ => "Potencia neta",
-    };
+    public string PowerFlowTitle =>
+        Snapshot?.ChargeState switch
+        {
+            ChargeState.Charging => "Entrando ahora",
+            ChargeState.Discharging => "Consumo ahora",
+            _ => "Potencia neta",
+        };
 
     public string PowerFlowText
     {
@@ -390,119 +498,136 @@ public sealed class MonitorViewModel : ObservableObject, IDisposable
             }
 
             var absoluteWatts = Math.Abs(powerWatts);
-            return absoluteWatts >= 1_000 ? $"{absoluteWatts / 1_000:F2} kW" : $"{absoluteWatts:F0} W";
+            return absoluteWatts >= 1_000
+                ? $"{absoluteWatts / 1_000:F2} kW"
+                : $"{absoluteWatts:F0} W";
         }
     }
 
-    public string PrimaryEstimateTitle => Snapshot?.ChargeState switch
-    {
-        ChargeState.Charging => "Carga completa",
-        ChargeState.Discharging => "Autonomía",
-        _ => "Estimación",
-    };
+    public string PrimaryEstimateTitle =>
+        Snapshot?.ChargeState switch
+        {
+            ChargeState.Charging => "Carga completa",
+            ChargeState.Discharging => "Autonomía",
+            _ => "Estimación",
+        };
 
-    public string PrimaryEstimateText => Snapshot?.ChargeState switch
-    {
-        ChargeState.Charging => ChargeTimeText,
-        ChargeState.Discharging => RuntimeText,
-        ChargeState.Idle => "En reposo",
-        _ => "Sin datos",
-    };
+    public string PrimaryEstimateText =>
+        Snapshot?.ChargeState switch
+        {
+            ChargeState.Charging => ChargeTimeText,
+            ChargeState.Discharging => RuntimeText,
+            ChargeState.Idle => "En reposo",
+            _ => "Sin datos",
+        };
 
-    public string LastUpdatedText => Snapshot is null
-        ? "Esperando datos"
-        : $"Actualizado {Snapshot.Timestamp.ToLocalTime():HH:mm:ss}";
+    public string LastUpdatedText =>
+        Snapshot is null
+            ? "Esperando datos"
+            : $"Actualizado {Snapshot.Timestamp.ToLocalTime():HH:mm:ss}";
 
     /// <summary>
     /// Freshness is already carried by the coloured dot, so the wording only
     /// appears when something is wrong and the reader has to act on it.
     /// </summary>
-    public string StaleStatusText => Snapshot switch
-    {
-        null => "Sin telemetría",
-        { IsStale: true } => "Datos obsoletos",
-        { } value when DateTimeOffset.UtcNow - value.Timestamp > TimeSpan.FromSeconds(15) => "Datos obsoletos",
-        _ => string.Empty,
-    };
+    public string StaleStatusText =>
+        Snapshot switch
+        {
+            null => "Sin telemetría",
+            { IsStale: true } => "Datos obsoletos",
+            { } value when DateTimeOffset.UtcNow - value.Timestamp > TimeSpan.FromSeconds(15) =>
+                "Datos obsoletos",
+            _ => string.Empty,
+        };
 
-    public bool HasFreshTelemetry => Snapshot is { IsStale: false } value &&
-        DateTimeOffset.UtcNow - value.Timestamp <= TimeSpan.FromSeconds(15);
+    public bool HasFreshTelemetry =>
+        Snapshot is { IsStale: false } value
+        && DateTimeOffset.UtcNow - value.Timestamp <= TimeSpan.FromSeconds(15);
 
     public bool HasStaleTelemetry => Snapshot is not null && !HasFreshTelemetry;
 
-    public string ChargeStateText => Snapshot?.ChargeState switch
-    {
-        ChargeState.Charging => "Cargando",
-        ChargeState.Discharging => "Descargando",
-        ChargeState.Idle => "Reposo",
-        _ => "Sin datos",
-    };
+    public string ChargeStateText =>
+        Snapshot?.ChargeState switch
+        {
+            ChargeState.Charging => "Cargando",
+            ChargeState.Discharging => "Descargando",
+            ChargeState.Idle => "Reposo",
+            _ => "Sin datos",
+        };
 
-    public string RuntimeText => EnergyEstimate switch
-    {
-        _ when Snapshot?.StateOfChargePercent is <= EmptyChargePercent => "Batería agotada",
-        { RuntimeHours: not null } estimate => FormatDuration(estimate.RuntimeHours.Value),
-        { Confidence: "inestable" } when Snapshot?.ChargeState == ChargeState.Discharging => "Consumo inestable",
-        _ when Snapshot?.ChargeState == ChargeState.Discharging => $"Calculando… ({Math.Min(_recentPower.Count, 5)}/5)",
-        _ when Snapshot?.ChargeState == ChargeState.Charging => "No aplica mientras carga",
-        _ when Snapshot?.ChargeState == ChargeState.Idle => "En reposo",
-        _ => "Sin datos",
-    };
+    public string RuntimeText =>
+        EnergyEstimate switch
+        {
+            _ when Snapshot?.StateOfChargePercent is <= EmptyChargePercent => "Batería agotada",
+            { RuntimeHours: not null } estimate => FormatDuration(estimate.RuntimeHours.Value),
+            { Confidence: "inestable" } when Snapshot?.ChargeState == ChargeState.Discharging =>
+                "Consumo inestable",
+            _ when Snapshot?.ChargeState == ChargeState.Discharging =>
+                $"Calculando… ({Math.Min(_recentPower.Count, 5)}/5)",
+            _ when Snapshot?.ChargeState == ChargeState.Charging => "No aplica mientras carga",
+            _ when Snapshot?.ChargeState == ChargeState.Idle => "En reposo",
+            _ => "Sin datos",
+        };
 
-    public string ChargeTimeText => EnergyEstimate switch
-    {
-        _ when Snapshot?.StateOfChargePercent is >= FullChargePercent => "Carga completa",
-        { ChargeTimeHours: not null } estimate => FormatDuration(estimate.ChargeTimeHours.Value),
-        { Confidence: "inestable" } when Snapshot?.ChargeState == ChargeState.Charging => "Carga inestable",
-        _ when Snapshot?.ChargeState == ChargeState.Charging => $"Calculando… ({Math.Min(_recentPower.Count, 5)}/5)",
-        _ when Snapshot?.ChargeState == ChargeState.Discharging => "No está cargando",
-        _ when Snapshot?.ChargeState == ChargeState.Idle => "En reposo",
-        _ => "Sin datos",
-    };
+    public string ChargeTimeText =>
+        EnergyEstimate switch
+        {
+            _ when Snapshot?.StateOfChargePercent is >= FullChargePercent => "Carga completa",
+            { ChargeTimeHours: not null } estimate => FormatDuration(
+                estimate.ChargeTimeHours.Value
+            ),
+            { Confidence: "inestable" } when Snapshot?.ChargeState == ChargeState.Charging =>
+                "Carga inestable",
+            _ when Snapshot?.ChargeState == ChargeState.Charging =>
+                $"Calculando… ({Math.Min(_recentPower.Count, 5)}/5)",
+            _ when Snapshot?.ChargeState == ChargeState.Discharging => "No está cargando",
+            _ when Snapshot?.ChargeState == ChargeState.Idle => "En reposo",
+            _ => "Sin datos",
+        };
 
-    public string CellDeltaText => Snapshot?.CellDeltaMillivolts is { } delta
-        ? $"{delta:F0} mV"
-        : "sin datos";
+    public string CellDeltaText =>
+        Snapshot?.CellDeltaMillivolts is { } delta ? $"{delta:F0} mV" : "sin datos";
 
     /// <summary>
     /// The pack exposes several probes and the average hides the one that
     /// matters: a single hot sensor is what a reader needs to see.
     /// </summary>
-    public string MaximumTemperatureText => Snapshot?.TemperaturesCelsius.Count > 0
-        ? $"{Snapshot.TemperaturesCelsius.Max():F1} °C"
-        : "sin datos";
+    public string MaximumTemperatureText =>
+        Snapshot?.TemperaturesCelsius.Count > 0
+            ? $"{Snapshot.TemperaturesCelsius.Max():F1} °C"
+            : "sin datos";
 
-    public string StateOfHealthText => Snapshot?.StateOfHealthPercent is { } stateOfHealth
-        ? $"{stateOfHealth:F0} %"
-        : "sin dato del BMS";
+    public string StateOfHealthText =>
+        Snapshot?.StateOfHealthPercent is { } stateOfHealth
+            ? $"{stateOfHealth:F0} %"
+            : "sin dato del BMS";
 
-    public string CapacityText => Snapshot switch
-    {
-        { RemainingCapacityAh: { } remaining, DesignedCapacityAh: { } designed } =>
-            $"{remaining:F1} de {designed:F0} Ah",
-        { RemainingCapacityAh: { } remaining } => $"{remaining:F1} Ah",
-        _ => "sin datos",
-    };
+    public string CapacityText =>
+        Snapshot switch
+        {
+            { RemainingCapacityAh: { } remaining, DesignedCapacityAh: { } designed } =>
+                $"{remaining:F1} de {designed:F0} Ah",
+            { RemainingCapacityAh: { } remaining } => $"{remaining:F1} Ah",
+            _ => "sin datos",
+        };
 
-    public string CellCountText => Snapshot?.CellVoltages.Count > 0
-        ? $"{Snapshot.CellVoltages.Count} celdas"
-        : "sin datos";
+    public string CellCountText =>
+        Snapshot?.CellVoltages.Count > 0 ? $"{Snapshot.CellVoltages.Count} celdas" : "sin datos";
 
-    public string DataQualityText => Snapshot?.DataQuality switch
-    {
-        DataQuality.Valid => "Sistema y celdas",
-        DataQuality.Partial => "Solo sistema, sin trama de celdas",
-        DataQuality.Invalid => "Lectura descartada",
-        _ => "Sin telemetría",
-    };
+    public string DataQualityText =>
+        Snapshot?.DataQuality switch
+        {
+            DataQuality.Valid => "Sistema y celdas",
+            DataQuality.Partial => "Solo sistema, sin trama de celdas",
+            DataQuality.Invalid => "Lectura descartada",
+            _ => "Sin telemetría",
+        };
 
-    public string MinimumCellText => Snapshot?.CellVoltages.Count > 0
-        ? $"{Snapshot.CellVoltages.Min():F3} V"
-        : "sin datos";
+    public string MinimumCellText =>
+        Snapshot?.CellVoltages.Count > 0 ? $"{Snapshot.CellVoltages.Min():F3} V" : "sin datos";
 
-    public string MaximumCellText => Snapshot?.CellVoltages.Count > 0
-        ? $"{Snapshot.CellVoltages.Max():F3} V"
-        : "sin datos";
+    public string MaximumCellText =>
+        Snapshot?.CellVoltages.Count > 0 ? $"{Snapshot.CellVoltages.Max():F3} V" : "sin datos";
 
     /// <summary>
     /// Projects the raw cell voltages into numbered readings and flags the
@@ -514,11 +639,16 @@ public sealed class MonitorViewModel : ObservableObject, IDisposable
     /// gets two different answers about which cell sits at either end.
     /// </remarks>
     public IReadOnlyList<CellReading> CellReadings =>
-        [.. ChartDataProcessing.CreateCellBalanceData(Snapshot).Select(cell => new CellReading(
-            cell.CellNumber,
-            $"{cell.Voltage:F3} V",
-            cell.IsMinimum,
-            cell.IsMaximum))];
+        [
+            .. ChartDataProcessing
+                .CreateCellBalanceData(Snapshot)
+                .Select(cell => new CellReading(
+                    cell.CellNumber,
+                    $"{cell.Voltage:F3} V",
+                    cell.IsMinimum,
+                    cell.IsMaximum
+                )),
+        ];
 
     public EnergyEstimate? EnergyEstimate => _energyEstimate;
 
@@ -530,7 +660,8 @@ public sealed class MonitorViewModel : ObservableObject, IDisposable
                 Snapshot.FullCapacityAh ?? Snapshot.DesignedCapacityAh,
                 Snapshot.StateOfChargePercent,
                 Snapshot.PackVoltageVolts.Value,
-                _recentPower);
+                _recentPower
+            );
 
     public async Task<BleScanOutcome> ScanAsync(CancellationToken cancellationToken = default)
     {
@@ -561,10 +692,12 @@ public sealed class MonitorViewModel : ObservableObject, IDisposable
             }
 
             await _bleService.ScanAsync(TimeSpan.FromSeconds(12), operation.Token);
-            var outcome = Devices.Count == 0 ? BleScanOutcome.NoDeviceFound : BleScanOutcome.DeviceFound;
-            StatusMessage = outcome == BleScanOutcome.DeviceFound
-                ? "Batería encontrada."
-                : "No encontramos una batería cercana.";
+            var outcome =
+                Devices.Count == 0 ? BleScanOutcome.NoDeviceFound : BleScanOutcome.DeviceFound;
+            StatusMessage =
+                outcome == BleScanOutcome.DeviceFound
+                    ? "Batería encontrada."
+                    : "No encontramos una batería cercana.";
             return SetScanOutcome(outcome);
         }
         catch (OperationCanceledException) when (operation.IsCancellationRequested)
@@ -577,7 +710,8 @@ public sealed class MonitorViewModel : ObservableObject, IDisposable
             StatusMessage = $"Bluetooth LE no está disponible: {exception.Message}";
             return SetScanOutcome(BleScanOutcome.Unsupported);
         }
-        catch (InvalidOperationException exception) when (_bleService.Availability == BleAvailability.Disabled)
+        catch (InvalidOperationException exception)
+            when (_bleService.Availability == BleAvailability.Disabled)
         {
             StatusMessage = $"Bluetooth está desactivado: {exception.Message}";
             return SetScanOutcome(BleScanOutcome.BluetoothDisabled);
@@ -607,7 +741,7 @@ public sealed class MonitorViewModel : ObservableObject, IDisposable
 
     private async Task ConnectAsync(object? parameter)
     {
-        if (parameter is not BleDevice device)
+        if (IsConnected || IsConnecting || parameter is not BleDevice device)
         {
             return;
         }
@@ -616,18 +750,33 @@ public sealed class MonitorViewModel : ObservableObject, IDisposable
         IsConnecting = true;
         try
         {
+            if (retry == null)
+                budget.Reset();
+            manual = false;
+            CancelRetry();
             SelectedDevice = device;
-            ResetLiveSessionMetrics();
+            if (Snapshot?.DeviceId != device.DeviceId)
+            {
+                ResetLiveSessionMetrics();
+                History.Clear();
+                HistoricalLoad = null;
+            }
+            else
+            {
+                _previousSnapshot = null;
+                _recentPower.Clear();
+            }
+            if (!await _bleService.EnsurePermissionsAsync(operation.Token))
+                throw new InvalidOperationException("Sin permiso Bluetooth");
             StatusMessage = $"Conectando con {device.Name}…";
             await _bleService.ConnectAsync(device, operation.Token);
             GattProfile = _bleService.CurrentProfile;
-            StatusMessage = GattProfile?.NotificationsEnabled == true
-                ? "Conectado; canal PaceEX verificado y notificaciones activas."
-                : "Conectado; perfil GATT capturado, canal PaceEX aún no verificado.";
-            if (GattProfile?.NotificationsEnabled == true)
-            {
-                StartTelemetryPolling();
-            }
+            StatusMessage =
+                GattProfile?.NotificationsEnabled == true
+                    ? "Conectado; canal PaceEX verificado y notificaciones activas."
+                    : "Conectado; perfil GATT capturado, canal PaceEX aún no verificado.";
+            Preferences.Set("device", device.DeviceId);
+            Preferences.Set("name", device.Name);
 
             IsConnected = true;
             ConnectionSucceeded?.Invoke(this, EventArgs.Empty);
@@ -637,8 +786,19 @@ public sealed class MonitorViewModel : ObservableObject, IDisposable
             {
                 await _repository.InitializeAsync(operation.Token);
                 await _repository.SaveDeviceAsync(
-                    new BatteryDeviceInfo(device.Name, device.DeviceId, device.Rssi, null, null, null, 300, connectedAt, connectedAt),
-                    operation.Token);
+                    new BatteryDeviceInfo(
+                        device.Name,
+                        device.DeviceId,
+                        device.Rssi,
+                        null,
+                        null,
+                        null,
+                        300,
+                        connectedAt,
+                        connectedAt
+                    ),
+                    operation.Token
+                );
                 await _repository.BeginSessionAsync(device.DeviceId, connectedAt, operation.Token);
             }
             catch (OperationCanceledException) when (operation.IsCancellationRequested)
@@ -647,8 +807,15 @@ public sealed class MonitorViewModel : ObservableObject, IDisposable
             }
             catch (Exception exception)
             {
-                StatusMessage = $"Conectado, pero no se pudo iniciar el histórico: {exception.Message}";
+                StatusMessage =
+                    $"Conectado, pero no se pudo iniciar el histórico: {exception.Message}";
             }
+            if (
+                IsConnected
+                && !operation.IsCancellationRequested
+                && GattProfile?.NotificationsEnabled == true
+            )
+                StartTelemetryPolling();
         }
         catch (Exception exception)
         {
@@ -663,6 +830,8 @@ public sealed class MonitorViewModel : ObservableObject, IDisposable
 
     private async Task DisconnectAsync()
     {
+        manual = true;
+        CancelRetry();
         StopTelemetryPolling();
         CancelActiveOperation();
         try
@@ -676,19 +845,12 @@ public sealed class MonitorViewModel : ObservableObject, IDisposable
         }
     }
 
-    private async Task RefreshTelemetryAsync()
+    private Task RefreshTelemetryAsync()
     {
-        var operation = BeginOperation();
-        try
-        {
-            StatusMessage = "Consultando telemetría de solo lectura…";
-            await _bleService.QueryTelemetryAsync(operation.Token);
-            StatusMessage = "Telemetría actualizada.";
-        }
-        catch (Exception exception)
-        {
-            StatusMessage = $"No se obtuvo telemetría: {exception.Message}";
-        }
+        if (IsConnected)
+            ((Platforms.Android.AndroidBleMonitorService)_bleService).Refresh();
+        StatusMessage = IsConnected ? "Actualizando…" : "Sin conexión";
+        return Task.CompletedTask;
     }
 
     private async Task ExportDiagnosticsAsync()
@@ -697,7 +859,9 @@ public sealed class MonitorViewModel : ObservableObject, IDisposable
         try
         {
             LastExportPath = await _exportService.ExportDiagnosticsJsonAsync(
-                _bleService.CreateDiagnosticReport(), operation.Token);
+                _bleService.CreateDiagnosticReport(),
+                operation.Token
+            );
             StatusMessage = $"Diagnóstico exportado en {LastExportPath}";
         }
         catch (Exception exception)
@@ -712,7 +876,8 @@ public sealed class MonitorViewModel : ObservableObject, IDisposable
         {
             var json = JsonSerializer.Serialize(
                 _bleService.CreateDiagnosticReport(),
-                IndentedJsonOptions);
+                IndentedJsonOptions
+            );
             await Clipboard.Default.SetTextAsync(json);
             StatusMessage = "Informe diagnóstico copiado.";
         }
@@ -727,7 +892,10 @@ public sealed class MonitorViewModel : ObservableObject, IDisposable
         var operation = BeginOperation();
         try
         {
-            LastExportPath = await _exportService.ExportHistoryCsvAsync(History.ToArray(), operation.Token);
+            LastExportPath = await _exportService.ExportHistoryCsvAsync(
+                History.ToArray(),
+                operation.Token
+            );
             StatusMessage = $"Histórico exportado en {LastExportPath}";
         }
         catch (Exception exception)
@@ -736,20 +904,21 @@ public sealed class MonitorViewModel : ObservableObject, IDisposable
         }
     }
 
-    private void OnDeviceDiscovered(object? sender, BleDevice device) => MainThread.BeginInvokeOnMainThread(() =>
-    {
-        var existing = Devices.FirstOrDefault(item => item.DeviceId == device.DeviceId);
-        if (existing is not null)
+    private void OnDeviceDiscovered(object? sender, BleDevice device) =>
+        MainThread.BeginInvokeOnMainThread(() =>
         {
-            Devices.Remove(existing);
-        }
+            var existing = Devices.FirstOrDefault(item => item.DeviceId == device.DeviceId);
+            if (existing is not null)
+            {
+                Devices.Remove(existing);
+            }
 
-        Devices.Add(device);
-        if (FeaturedDevice is null || device.Rssi > FeaturedDevice.Rssi)
-        {
-            FeaturedDevice = device;
-        }
-    });
+            Devices.Add(device);
+            if (FeaturedDevice is null || device.Rssi > FeaturedDevice.Rssi)
+            {
+                FeaturedDevice = device;
+            }
+        });
 
     private void OnConnectionStateChanged(object? sender, BleConnectionState state) =>
         MainThread.BeginInvokeOnMainThread(() => ApplyConnectionState(state));
@@ -759,7 +928,8 @@ public sealed class MonitorViewModel : ObservableObject, IDisposable
         StatusMessage = $"Estado BLE: {state}.";
         var transition = BleConnectionStateReducer.Apply(
             new BleConnectionPresentationState(IsConnecting, IsConnected),
-            state);
+            state
+        );
         IsConnecting = transition.State.IsConnecting;
         IsConnected = transition.State.IsConnected;
         if (state is BleConnectionState.Disconnected or BleConnectionState.Error)
@@ -767,11 +937,16 @@ public sealed class MonitorViewModel : ObservableObject, IDisposable
             StopTelemetryPolling();
             if (transition.ConnectionEnded)
             {
-                var reason = state == BleConnectionState.Error
-                    ? "Conexión BLE finalizada por error"
-                    : "Conexión BLE finalizada";
+                var reason =
+                    state == BleConnectionState.Error
+                        ? "Conexión BLE finalizada por error"
+                        : "Conexión BLE finalizada";
                 _ = EndSelectedSessionAsync(reason);
+                if (Snapshot != null)
+                    Snapshot = Snapshot with { IsStale = true };
+                Platforms.Android.MonitorService.Stop();
                 ConnectionEnded?.Invoke(this, EventArgs.Empty);
+                _ = RetryAsync();
             }
         }
     }
@@ -799,7 +974,22 @@ public sealed class MonitorViewModel : ObservableObject, IDisposable
 
     private void ApplySnapshot(BatterySnapshot snapshot)
     {
-        if (_previousSnapshot is not null && _previousSnapshot.ChargeState != snapshot.ChargeState)
+        if (!IsConnected || SelectedDevice?.DeviceId != snapshot.DeviceId)
+            return;
+        if (_previousSnapshot != null && _previousSnapshot.Timestamp >= snapshot.Timestamp)
+        {
+            if (_previousSnapshot.Timestamp == snapshot.Timestamp)
+                Snapshot = snapshot;
+            return;
+        }
+        budget.Observe(Environment.TickCount64);
+        if (
+            _previousSnapshot is not null
+            && (
+                _previousSnapshot.ChargeState != snapshot.ChargeState
+                || snapshot.Timestamp - _previousSnapshot.Timestamp > TimeSpan.FromSeconds(10)
+            )
+        )
         {
             _recentPower.Clear();
         }
@@ -825,12 +1015,22 @@ public sealed class MonitorViewModel : ObservableObject, IDisposable
             await _repository.InitializeAsync(CancellationToken.None);
             if (await _repository.SaveSnapshotIfSignificantAsync(snapshot, CancellationToken.None))
             {
-                MainThread.BeginInvokeOnMainThread(() => History.Insert(0, snapshot));
+                MainThread.BeginInvokeOnMainThread(() =>
+                {
+                    if (SelectedDevice?.DeviceId == snapshot.DeviceId)
+                    {
+                        History.Insert(0, snapshot);
+                        if (History.Count > 120)
+                            History.RemoveAt(History.Count - 1);
+                    }
+                });
             }
         }
         catch (Exception exception)
         {
-            MainThread.BeginInvokeOnMainThread(() => StatusMessage = $"No se guardó la muestra: {exception.Message}");
+            MainThread.BeginInvokeOnMainThread(() =>
+                StatusMessage = $"No se guardó la muestra: {exception.Message}"
+            );
         }
     }
 
@@ -847,11 +1047,14 @@ public sealed class MonitorViewModel : ObservableObject, IDisposable
                 SelectedDevice.DeviceId,
                 DateTimeOffset.UtcNow,
                 reason,
-                CancellationToken.None);
+                CancellationToken.None
+            );
         }
         catch (Exception exception)
         {
-            MainThread.BeginInvokeOnMainThread(() => StatusMessage = $"No se cerró la sesión histórica: {exception.Message}");
+            MainThread.BeginInvokeOnMainThread(() =>
+                StatusMessage = $"No se cerró la sesión histórica: {exception.Message}"
+            );
         }
     }
 
@@ -863,7 +1066,9 @@ public sealed class MonitorViewModel : ObservableObject, IDisposable
         }
         catch (Exception exception)
         {
-            MainThread.BeginInvokeOnMainThread(() => StatusMessage = $"No se guardó un evento diagnóstico: {exception.Message}");
+            MainThread.BeginInvokeOnMainThread(() =>
+                StatusMessage = $"No se guardó un evento diagnóstico: {exception.Message}"
+            );
         }
     }
 
@@ -873,7 +1078,8 @@ public sealed class MonitorViewModel : ObservableObject, IDisposable
         {
             _telemetryPollingCancellation?.Cancel();
             _telemetryPollingCancellation = new CancellationTokenSource();
-            _ = PollTelemetryAsync(_telemetryPollingCancellation);
+            var source = _telemetryPollingCancellation;
+            _ = Task.Run(() => PollTelemetryAsync(source));
         }
     }
 
@@ -899,7 +1105,12 @@ public sealed class MonitorViewModel : ObservableObject, IDisposable
                     await _bleService.QueryTelemetryAsync(cancellationToken);
                     MainThread.BeginInvokeOnMainThread(() =>
                     {
-                        if (StatusMessage.StartsWith("No se actualizó la telemetría", StringComparison.Ordinal))
+                        if (
+                            StatusMessage.StartsWith(
+                                "No se actualizó la telemetría",
+                                StringComparison.Ordinal
+                            )
+                        )
                         {
                             StatusMessage = "Conectado; actualización automática activa.";
                         }
@@ -907,14 +1118,34 @@ public sealed class MonitorViewModel : ObservableObject, IDisposable
                 }
                 catch (Exception exception) when (exception is not OperationCanceledException)
                 {
+                    if (exception is not InvalidDataException)
+                    {
+                        if (!cancellationToken.IsCancellationRequested)
+                        {
+                            try
+                            {
+                                await _bleService.DisconnectAsync(default);
+                            }
+                            catch (Exception error)
+                            {
+                                MainThread.BeginInvokeOnMainThread(() =>
+                                    StatusMessage = error.Message
+                                );
+                            }
+                            MainThread.BeginInvokeOnMainThread(() =>
+                                StatusMessage = "Canal interrumpido · " + exception.Message
+                            );
+                        }
+                        return;
+                    }
                     if (_bleService.ConnectionState == BleConnectionState.Connected)
                     {
                         MainThread.BeginInvokeOnMainThread(() =>
-                            StatusMessage = $"No se actualizó la telemetría; reintentando: {exception.Message}");
+                            StatusMessage =
+                                $"No se actualizó la telemetría; reintentando: {exception.Message}"
+                        );
                     }
                 }
-
-                await Task.Delay(TelemetryRefreshInterval, cancellationToken);
             }
         }
         catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
@@ -923,7 +1154,12 @@ public sealed class MonitorViewModel : ObservableObject, IDisposable
         }
         finally
         {
-            cancellation.Dispose();
+            lock (_telemetryPollingLock)
+            {
+                if (_telemetryPollingCancellation == cancellation)
+                    _telemetryPollingCancellation = null;
+                cancellation.Dispose();
+            }
         }
     }
 
@@ -1016,7 +1252,8 @@ public sealed class MonitorViewModel : ObservableObject, IDisposable
             ChargeState.Charging,
             [],
             DataQuality.Valid,
-            false);
+            false
+        );
     }
 #endif
 

@@ -3,7 +3,7 @@
     x:Class="SolarBmsMonitor.App.InfoPage"
     xmlns="http://schemas.microsoft.com/dotnet/2021/maui"
     xmlns:x="http://schemas.microsoft.com/winfx/2009/xaml"
-    BackgroundColor="{StaticResource WarmWhite}"
+    BackgroundColor="{AppThemeBinding Light={StaticResource WarmWhite}, Dark=#081322}"
     Title="Información">
 
     <ScrollView>
@@ -11,12 +11,12 @@
 
             <Border Padding="16,14" Style="{StaticResource Card}">
                 <VerticalStackLayout Spacing="4">
-                    <Label Style="{StaticResource StatLabel}" Text="BATERÍA COMPATIBLE" />
+                    <Label Style="{StaticResource StatLabel}" Text="PERFIL OBJETIVO" />
                     <Label
                         FontFamily="OpenSansSemibold"
                         FontSize="24"
                         Text="MUST LP16-24300"
-                        TextColor="{StaticResource Navy}" />
+                        TextColor="{AppThemeBinding Light={StaticResource Navy}, Dark=#F1F7FF}" />
                     <Label
                         Style="{StaticResource BodyText}"
                         Text="LiFePO4 · 8S · 25.6 V · 300 Ah · 7.68 kWh nominales" />
@@ -33,36 +33,36 @@
                     <Label Style="{StaticResource StatLabel}" Text="TU BATERÍA AHORA" />
                     <Grid ColumnDefinitions="Auto,*" ColumnSpacing="10" RowDefinitions="Auto,Auto,Auto,Auto,Auto" RowSpacing="3">
                         <Label Style="{StaticResource BodySecondary}" Text="Salud declarada" />
-                        <Label Grid.Column="1" FontFamily="OpenSansSemibold" HorizontalTextAlignment="End" Text="{Binding StateOfHealthText}" TextColor="{StaticResource Navy}" />
+                        <Label Grid.Column="1" FontFamily="OpenSansSemibold" HorizontalTextAlignment="End" Text="{Binding StateOfHealthText}" TextColor="{AppThemeBinding Light={StaticResource Navy}, Dark=#F1F7FF}" />
                         <Label Grid.Row="1" Style="{StaticResource BodySecondary}" Text="Capacidad" />
-                        <Label Grid.Row="1" Grid.Column="1" FontFamily="OpenSansSemibold" HorizontalTextAlignment="End" Text="{Binding CapacityText}" TextColor="{StaticResource Navy}" />
+                        <Label Grid.Row="1" Grid.Column="1" FontFamily="OpenSansSemibold" HorizontalTextAlignment="End" Text="{Binding CapacityText}" TextColor="{AppThemeBinding Light={StaticResource Navy}, Dark=#F1F7FF}" />
                         <Label Grid.Row="2" Style="{StaticResource BodySecondary}" Text="Ciclos" />
-                        <Label Grid.Row="2" Grid.Column="1" FontFamily="OpenSansSemibold" HorizontalTextAlignment="End" Text="{Binding CycleCountText}" TextColor="{StaticResource Navy}" />
+                        <Label Grid.Row="2" Grid.Column="1" FontFamily="OpenSansSemibold" HorizontalTextAlignment="End" Text="{Binding CycleCountText}" TextColor="{AppThemeBinding Light={StaticResource Navy}, Dark=#F1F7FF}" />
                         <Label Grid.Row="3" Style="{StaticResource BodySecondary}" Text="Celdas leídas" />
-                        <Label Grid.Row="3" Grid.Column="1" FontFamily="OpenSansSemibold" HorizontalTextAlignment="End" Text="{Binding CellCountText}" TextColor="{StaticResource Navy}" />
+                        <Label Grid.Row="3" Grid.Column="1" FontFamily="OpenSansSemibold" HorizontalTextAlignment="End" Text="{Binding CellCountText}" TextColor="{AppThemeBinding Light={StaticResource Navy}, Dark=#F1F7FF}" />
                         <Label Grid.Row="4" Style="{StaticResource BodySecondary}" Text="Telemetría recibida" />
-                        <Label Grid.Row="4" Grid.Column="1" FontFamily="OpenSansSemibold" HorizontalTextAlignment="End" LineBreakMode="TailTruncation" Text="{Binding DataQualityText}" TextColor="{StaticResource Navy}" />
+                        <Label Grid.Row="4" Grid.Column="1" FontFamily="OpenSansSemibold" HorizontalTextAlignment="End" LineBreakMode="TailTruncation" Text="{Binding DataQualityText}" TextColor="{AppThemeBinding Light={StaticResource Navy}, Dark=#F1F7FF}" />
                     </Grid>
                     <Label
                         Margin="0,6,0,0"
                         Style="{StaticResource BodyText}"
-                        Text="La salud proviene de un byte del BMS que aún no se ha contrastado con esta batería. Cuando falta o es inverosímil, el Resumen muestra la capacidad en su lugar." />
+                        Text="La salud proviene de un byte del BMS que aún no se ha contrastado con esta batería." />
                 </VerticalStackLayout>
             </Border>
 
             <Border Padding="16,14" Style="{StaticResource Card}">
                 <VerticalStackLayout Spacing="4">
-                    <Label Style="{StaticResource StatLabel}" Text="EL PUNTO DE LAS ESTIMACIONES" />
+                    <Label Style="{StaticResource StatLabel}" Text="ESTIMACIONES" />
                     <Grid ColumnDefinitions="14,*" ColumnSpacing="8" RowDefinitions="Auto,Auto" RowSpacing="4">
                         <Ellipse Fill="{StaticResource Success}" HeightRequest="8" VerticalOptions="Center" WidthRequest="8" />
-                        <Label Grid.Column="1" Style="{StaticResource BodyText}" Text="Verde: el consumo o la carga se han mantenido estables durante la muestra." />
+                        <Label Grid.Column="1" Style="{StaticResource BodyText}" Text="Confianza media con potencia reciente estable." />
                         <Ellipse Grid.Row="1" Fill="{StaticResource Amber}" HeightRequest="8" VerticalOptions="Center" WidthRequest="8" />
-                        <Label Grid.Row="1" Grid.Column="1" Style="{StaticResource BodyText}" Text="Ámbar: la potencia ha variado; el tiempo es orientativo, no una cuenta atrás." />
+                        <Label Grid.Row="1" Grid.Column="1" Style="{StaticResource BodyText}" Text="Confianza baja con poca información o potencia variable." />
                     </Grid>
                     <Label
                         Margin="0,6,0,0"
                         Style="{StaticResource BodyText}"
-                        Text="Sin punto, el Resumen no está mostrando una duración: está calculando, en reposo o con una lectura demasiado inestable." />
+                        Text="El intervalo es orientativo. La previsión usa la reserva elegida y 25,6 V nominales. La carga puede ralentizarse cerca del 100 %." />
                 </VerticalStackLayout>
             </Border>
 

@@ -44,6 +44,7 @@ public static class BatteryCalculations
 
         var averageIncomingPowerWatts =
             (Math.Max(0, previousPowerWatts) + Math.Max(0, currentPowerWatts)) / 2;
+        if (previousPowerWatts * currentPowerWatts < 0) averageIncomingPowerWatts *= Math.Max(previousPowerWatts, currentPowerWatts) / Math.Abs(previousPowerWatts - currentPowerWatts);
         return averageIncomingPowerWatts * elapsed.TotalHours / 1_000;
     }
 

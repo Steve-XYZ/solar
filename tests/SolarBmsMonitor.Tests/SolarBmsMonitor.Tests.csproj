@@ -8,6 +8,10 @@
   </PropertyGroup>
 
   <ItemGroup>
+    <PackageReference Include="sqlite-net-pcl" Version="1.11.285" />
+    <Compile Include="../../src/SolarBmsMonitor.App/Services/SqliteBatteryRepository.cs" />
+    <Compile Include="../../src/SolarBmsMonitor.App/Services/Archive.cs" />
+    <Compile Include="../../src/SolarBmsMonitor.App/Services/Transfer.cs" />
     <PackageReference Include="coverlet.collector" Version="6.0.4" />
     <PackageReference Include="Microsoft.NET.Test.Sdk" Version="17.14.1" />
     <PackageReference Include="xunit" Version="2.9.3" />

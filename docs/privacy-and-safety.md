@@ -5,7 +5,7 @@
 La app no tiene cuenta, backend, analítica, anuncios ni telemetría externa. Guarda en el almacenamiento privado de la aplicación:
 
 - identificador/nombre BLE y RSSI;
-- snapshots muestreados;
+- lecturas, tramos y agregados;
 - eventos y errores;
 - perfil GATT;
 - frames únicamente si el modo diagnóstico está activo.
@@ -28,4 +28,4 @@ Los datos BLE pueden ser incompletos, tardíos o incorrectos. Nunca deben accion
 - Un UUID coincidente no prueba por sí solo semántica idéntica; por eso también se verifican propiedades y CCCD y sigue siendo necesaria validación de hardware.
 - Android y el BMS pueden conservar estado GATT obsoleto tras una caída. Los intentos y timeouts limitan el impacto, pero puede requerirse enfriamiento.
 - `neverForLocation` evita que la app derive ubicación y puede filtrar ciertos beacons según Android. El dispositivo `PC-*` debe verificarse en hardware.
-- La autonomía es una estimación, se oculta con pocas muestras o consumo inestable y no debe usarse como garantía.
+- La autonomía es una estimación, muestra un intervalo orientativo y no debe usarse como garantía.

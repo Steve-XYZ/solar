@@ -57,7 +57,14 @@ public sealed record BatterySnapshot(
     ChargeState ChargeState,
     IReadOnlyList<BatteryAlarm> Alarms,
     DataQuality DataQuality,
-    bool IsStale);
+    bool IsStale)
+{
+    public DateTimeOffset? CellsAt { get; init; }
+    public double?[] Sensors { get; init; } = [];
+    public double? MaxCellTemperature { get; init; }
+    public double? MinCellTemperature { get; init; }
+    public int? Packs { get; init; }
+}
 
 public sealed record DeviceInfo(
     string BleName,

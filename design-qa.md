@@ -1,46 +1,26 @@
-# Design QA
+# Verificación visual de Solar Master 3
 
-## Alcance y entorno
+## Criterios
 
-- Referencia visual original: imagen externa no versionada; se conserva como dirección visual, pero no se publica una ruta local del equipo.
-- Emulador: `Medium_Phone_API_36.1`, Android API 36.1, ARM64.
-- Captura: 1024 × 2342 px a 420 dpi, equivalente aproximado al viewport objetivo de 390 × 844 dp después de las barras del sistema.
-- Artefacto probado: APK `Release` autocontenido con firma de desarrollo. No es un artefacto de producción ni de Play Store.
-- Privacidad: las capturas no contienen MAC, números de serie, telemetría ni identificadores BLE reales.
+La revisión de [VictronConnect](https://www.victronenergy.com/panel-systems-remote-monitoring/victronconnect) motivó separar medidas rápidas de diagnóstico. [Tesla Energy Data](https://www.tesla.com/support/energy/powerwall/mobile-app/energy-data) muestra cómo distinguir flujos y escalas de tiempo. [Apple Fitness](https://www.apple.com/watch/close-your-rings/) sirve de referencia para leer el progreso de un vistazo. El [ensayo de Emil Kowalski](https://emilkowal.ski/ui/you-dont-need-animations) orientó la decisión de animar solo cambios de nivel y pulsación dentro del panel, sin transiciones constantes al actualizar cifras.
 
-## Evidencia accesible
+El arco representa SOC de 0 a 100 %. Azul y verde se acompañan de dirección y signo. Las barras muestran desviaciones frente a la media, con escala común acotada. Las cifras exactas y los extremos siguen visibles. Los controles de escala y navegación permiten consultar el gráfico sin gestos precisos. La vista respeta prefers-reduced-motion y usa números tabulares.
 
-| Estado | Resultado | Evidencia |
-| --- | --- | --- |
-| Bluetooth desactivado | El error permanente se muestra inmediatamente y no inicia reintentos. No se observan recortes. | [Captura](docs/qa/emulator-bluetooth-disabled.png) |
-| Límite automático | Tras tres escaneos sin dispositivos `PC-*`, la interfaz deja de reintentar y ofrece una instrucción recuperable. | [Captura](docs/qa/emulator-retry-limit.png) |
-| Menú secundario | Las cuatro rutas técnicas son visibles, legibles y caben en el viewport. La captura es anterior a la entrada **Gráficos**, así que documenta cuatro de las cinco rutas actuales. | [Captura](docs/qa/emulator-overflow-menu.png) |
+## Evidencia reproducible
 
-## Resultado de la revisión
+`python tests/replay.py` ejecuta los mismos recursos locales de MAUI en Chromium con Playwright, reloj fijo y datos sintéticos. No invoca servicios Android ni escribe en la base. Las capturas de 390 × 844 muestran el contenido inicial desplazable. Las cifras de diagnóstico del replay son datos de presentación.
 
-- Aprobado en emulador: arranque, permiso de dispositivos cercanos, escaneo automático, Bluetooth desactivado, límite de tres intentos con esperas de 2 s y 4 s, mensaje de recuperación y menú secundario.
-- Aprobado por validación automática: la cancelación de la página llega al escaneo activo; los errores permanentes no se reintentan; `Disconnecting` conserva la presentación conectada y `Disconnected` termina la conexión una sola vez; el indicador de frescura usa verde para datos recientes, rojo para datos obsoletos y color neutro sin telemetría.
-- No verificado en emulador: Resumen con telemetría fresca/obsoleta. La aplicación no incluye datos simulados y no se puede alcanzar ese estado sin un BMS.
-- No verificado en pantalla: el rediseño del Resumen (cabecera sin métricas repetidas, tarjetas de salud y equilibrio, temperatura máxima, punto de precisión y banner de alarmas). Compila sin advertencias en `Debug` y `Release`, pero no se ha renderizado: esta máquina no tiene el paquete `emulator` del SDK de Android. Queda pendiente abrirlo con la vista previa de depuración y comprobar recortes en la altura fija.
-- No verificado en pantalla: la página de Gráficos. Compila sin advertencias y su lógica de series, etiquetas y balance está cubierta por pruebas en `SolarBmsMonitor.Tests`, pero nada de eso demuestra el render. Faltan por comprobar en emulador tres cosas concretas: que el `DataTrigger` que intercambia `SecondaryButton` por `PrimaryButton` marque de verdad el rango activo y lo devuelva al deseleccionar, que el `CollectionView` horizontal de balance de celdas ocupe los 96 dp pedidos dentro del `ScrollView`, y que las etiquetas adelgazadas de Microcharts no se solapen con series largas.
-- Pendiente de hardware real: perfil GATT, UUID, MTU, write type, ocho celdas, escalas, signo de corriente, recepción de telemetría y comparación con BMS-TOOL.
+| Vista | Clara | Oscura |
+|---|---|---|
+| Resumen | [ver](docs/qa/solar3/resumen.png) | [ver](docs/qa/solar3/resumen-dark.png) |
+| Energía | [ver](docs/qa/solar3/energia.png) | [ver](docs/qa/solar3/energia-dark.png) |
+| Celdas | [ver](docs/qa/solar3/celdas.png) | [ver](docs/qa/solar3/celdas-dark.png) |
+| Sistema | [ver](docs/qa/solar3/sistema.png) | [ver](docs/qa/solar3/sistema-dark.png) |
 
-## Superficies visuales revisadas
+[Sin conexión ni lecturas](docs/qa/solar3/offline.png). La prueba recorre las pestañas, desplaza el contenido, cambia la carga de la calculadora, amplía y desplaza el gráfico e inspecciona potencia. Incluye reposo, carga, descarga variable, sensor ausente, calor, dispersión elevada, respuesta parcial y pérdida del enlace. También comprueba desbordamiento de página a 320 × 640 con fuente raíz de 20 px.
 
-- Tipografía e iconos: Open Sans, Font Awesome y la marca se renderizan correctamente en la pantalla de conexión.
-- Espaciado: el encabezado, los estados de error, las ondas y el pie permanecen dentro del viewport objetivo.
-- Copia: los estados permanentes y el agotamiento de reintentos son distinguibles y accionables.
-- Menú: Celdas, Histórico, Diagnóstico e Información son visibles sin scroll ni truncamiento. **Gráficos** se añadió después de esa captura; el menú flota sin altura fija y las cinco entradas caben de sobra en el viewport objetivo, pero eso está calculado, no fotografiado.
+La revisión independiente encontró glifos sin soporte, barras desplazadas por las etiquetas de extremos, cifras de demostración incoherentes, una etiqueta de potencia neta ambigua y horas sin cobertura mostradas como cero. Se ajustaron la tipografía, anchuras, leyendas, datos y tratamiento de valores desconocidos. Se regeneraron las imágenes.
 
-## Vista previa de depuración
+## Aceptación móvil
 
-Las compilaciones `Debug` incluyen una lectura de ejemplo para revisar el Resumen sin batería: tres toques sobre la marca de la pantalla de conexión cargan el ejemplo y abren el Resumen. No se persiste en SQLite y el bloque está entre `#if DEBUG`, así que no existe en `Release`; la aplicación publicada sigue sin datos simulados. Sirve para detectar recortes y desbordes en una pantalla de altura fija, no para validar escalas ni signos, que solo confirma el hardware.
-
-## Seguimiento de hardware
-
-1. Cerrar BMS-TOOL antes de conectar la aplicación.
-2. Confirmar el perfil GATT y la telemetría con una MUST LP16-24300 real.
-3. Capturar Resumen con datos recientes y después de más de 15 s sin actualización para comprobar verde/rojo en dispositivo.
-4. Confirmar cadencia de animación y nitidez de la marca en una pantalla física de 60 Hz.
-
-final result: emulator pass; hardware pending
+Repetir en WebView actualizado. Comprobar áreas seguras, rotación, teclado numérico, ajustes de escala 100/130/200 %, contraste, TalkBack, retorno desde el selector de archivos y diálogos de permisos. Validar la selección desde el radar, notificación, captura GATT, pantalla bloqueada, pérdida de conexión y actualización de datos guardados. No usar capturas de 2.0 como evidencia de 3.0. El estado de instalación y render está en el [informe](docs/delivery.md).

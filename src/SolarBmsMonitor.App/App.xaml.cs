@@ -1,5 +1,6 @@
 using Microsoft.Extensions.DependencyInjection;
 using SolarBmsMonitor.App.ViewModels;
+using SolarBmsMonitor.Core.Calculations;
 using SolarBmsMonitor.Core.Services;
 
 namespace SolarBmsMonitor.App;
@@ -13,12 +14,8 @@ public partial class App : Application
     public App(IServiceProvider services)
     {
         InitializeComponent();
-
-        // Colors.xaml is light-only: there is no dark counterpart for Navy text
-        // or the white card surfaces. Following the system theme lets platform
-        // dark defaults paint the window and nav bar behind that palette, so the
-        // theme stays pinned until a real dark palette exists.
-        UserAppTheme = AppTheme.Light;
+        if (Preferences.ContainsKey("dark"))
+            UserAppTheme = Preferences.Get("dark", false) ? AppTheme.Dark : AppTheme.Light;
 
         // Pages use resources declared in App.xaml. Resolve the visual tree only
         // after InitializeComponent has loaded those dictionaries.
@@ -30,6 +27,7 @@ public partial class App : Application
     protected override Window CreateWindow(IActivationState? activationState)
     {
         var window = new Window(_shell);
+        window.Resumed += async (_, _) => await _viewModel.ResumeAsync();
         window.Stopped += OnWindowStopped;
         return window;
     }
@@ -38,6 +36,15 @@ public partial class App : Application
     {
         try
         {
+            if (
+                MonitoringPolicy.KeepConnection(
+                    _viewModel.IsConnected,
+                    Platforms.Android.MonitorService.Active
+                )
+            )
+                return;
+            _viewModel.Suspended = true;
+            _viewModel.CancelRetry();
             _viewModel.CancelActiveOperation();
             await _bleService.DisconnectAsync(CancellationToken.None);
         }
