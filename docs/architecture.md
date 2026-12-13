@@ -4,7 +4,11 @@
 
 `Core` owns the models, connection rules, sampling schedule, forecasting and energy integration. `Protocol.PaceEx` validates and decodes frames independently of Android. `App` connects .NET MAUI, native Android Bluetooth and sqlite-net-pcl. Repository tests run the production persistence code against temporary databases.
 
-The main MAUI page loads HTML, CSS and JavaScript bundled under `Resources/Raw`. The content policy blocks external resources. The native `Navigating` handler intercepts `solar://` actions and dispatches only recognized commands. The page receives JSON and has no direct access to GATT or SQLite. The scanner, information, recent readings and diagnostics use native XAML pages.
+The main MAUI page loads HTML, CSS and JavaScript bundled under `Resources/Raw`. The content policy blocks external resources. The native `Navigating` handler intercepts `solar://` actions and dispatches only recognized commands. The page receives JSON and has no direct access to GATT or SQLite. The connection view shares the dashboard's theme, type scale and back navigation. Information, recent readings and diagnostics use native XAML pages.
+
+Opening the connection view never disconnects an active session. Android owns discovery, permission requests and GATT. The view can select a numeric result key from the current scan. The native handler validates that key and resolves the device. Scan batches invalidate previous keys. RSSI updates replace the device in place to keep the tap target stationary. The Back action cancels pending scans and restores the previous tab and scroll position. A successful connection returns to the dashboard.
+
+The forecast includes the direction of its recent power average. The dashboard withholds the estimate when the current charge state disagrees with that direction, when idle or when the system reading has expired. Stale cell data cannot trigger a live spread warning.
 
 The old Microcharts implementation used categories, limited queries to 1,000 rows and lacked time-based inspection and min/max envelopes. The local Canvas renderer supports proportional millisecond axes, touch inspection, zoom, pan, gaps and extrema without an additional charting dependency.
 

@@ -1,21 +1,21 @@
-# Solar Master 3.0.1
+# Solar Master 3.1.0
 
 Solar Master is a read-only Android battery monitor for the MUST LP16-24300, an eight-cell LiFePO₄ battery rated at 25.6 V, 300 Ah and 7.68 kWh. It connects over Bluetooth Low Energy (BLE) and keeps your history on the phone. The app uses Spanish. This repository uses English and quotes the Spanish controls where you need to find them.
 
-**Upgrading from 3.0.0?** [Install 3.0.1 without uninstalling](docs/updates.md). The original ARM64 installer had a startup defect. Clearing storage or uninstalling can erase your history.
+**Upgrading from 3.0.x?** [Install 3.1.0 without uninstalling](docs/updates.md). The original ARM64 installer had a startup defect. Clearing storage or uninstalling can erase your history.
 
 | Overview | Energy | Cells | System |
 |---|---|---|---|
-| ![Charge and power](docs/qa/solar3/resumen.png) | ![Energy history](docs/qa/solar3/energia.png) | ![Cell voltages](docs/qa/solar3/celdas-dark.png) | ![Device settings](docs/qa/solar3/sistema-dark.png) |
+| ![Charge and power](docs/qa/solar31/resumen.png) | ![Energy history](docs/qa/solar31/energia.png) | ![Cell voltages](docs/qa/solar31/celdas-dark.png) | ![Device settings](docs/qa/solar31/sistema-dark.png) |
 
-These screenshots use synthetic data. See [visual QA](design-qa.md) and the [3.0 delivery report](docs/delivery.md) for emulator captures, benchmarks and limitations.
+[Browse both themes, the scanner and missing-data states](design-qa.md#solar-master-31-visual-review). These screenshots use synthetic data. The [original delivery report](docs/delivery.md) records 3.0 benchmarks and limitations.
 
 ## Connect and read the battery
 
-1. Close other BLE apps using the battery. Tap **Conectar** and choose the authorized `PC-*` device. Grant Bluetooth access and, on Android 11 or earlier, location access while using the app.
-2. In **Resumen** (Overview), check the age of the readings. The provisional convention uses positive current for charging and negative current for discharge. After a disconnect, the app marks the last reading as stale. Alarm status remains unknown.
-3. In **Energía** (Energy), choose a time range, tap the chart to inspect a reading, then zoom and pan. Consumption refers to battery-side discharge. Adjusting the calculator reserve only affects the forecast.
-4. In **Celdas** (Cells), compare voltage extremes, deviations and temperature trends. A missing value leaves its sensor position empty. Look for persistent differences before drawing conclusions.
+1. Close other BLE apps using the battery. Tap **Buscar batería** on first launch or **Conectar** with saved readings. Choose the authorized `PC-*` device. Grant Bluetooth access and, on Android 11 or earlier, location access while using the app.
+2. In **Resumen** (Overview), check the charge level, direction, power, time estimate, reported health and cycles. Tap the time estimate for assumptions, power for the history or the device name to manage the connection. The provisional convention uses positive current for charging and negative current for discharge. After a disconnect, the app marks the last reading as stale. Alarm status remains unknown.
+3. In **Energía** (Energy), choose a time range, tap the chart to inspect a reading, then zoom and pan. Consumption refers to battery-side discharge. Choose **Calculadora** to explore loads. Changing the reserve updates the runtime forecast on the dashboard.
+4. In **Celdas** (Cells), compare voltage extremes, deviations and temperature trends. Tap a cell for its history. A dash marks an unavailable reading without shifting the sensors. Look for persistent differences before drawing conclusions.
 5. In **Sistema** (System), enable automatic reconnection or start background monitoring for the current connection. Android may interrupt monitoring. History remains available without Bluetooth or internet access.
 
 ## Back up your history

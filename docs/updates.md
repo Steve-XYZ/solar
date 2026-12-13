@@ -1,12 +1,22 @@
 # Solar Master updates and recovery
 
-## Install 3.0.1 over 3.0.0
+## Install 3.1.0 over 3.0.x
 
 1. **Keep the existing app installed.** If it opens, use **Sistema → Datos locales** to save a backup in another folder on your phone.
 2. Open the ARM64 APK in Files. Check that Android offers **Update** (**Actualizar**). An in-place update preserves private storage, including the database and preferences. If Android rejects the update, keep the app and its data intact.
-3. Open **Sistema → Actualizaciones** and verify **3.0.1 (6)**. If installation failed, keep the exact error message. Android requires the same application ID and a compatible signing certificate. Ask the original distributor for a build signed with the previous key. Increasing the version code alone cannot resolve a signature mismatch.
+3. Open **Sistema** and verify **v3.1.0 (7)** at the top. If installation failed, keep the exact error message. Android requires the same application ID and a compatible signing certificate. Ask the original distributor for a build signed with the previous key. Increasing the version code alone cannot resolve a signature mismatch.
 
 The 3.0.0 test APK (5) from this workspace used certificate SHA-256 `8d06480fa589de70f737cbec07ecb74b72f223cc648cf438d5a96c9551764bce`. The 3.0.1 test APK uses the same certificate. Signatures of 2.x APKs from other sources remain unverified. Use a separate production signing process for public distribution.
+
+## 3.1.0 verification
+
+The ARM64 test APK uses the same signing identity as the 3.0.1 APK. The package ID is unchanged. The version code advances from 6 to 7. The file SHA-256 is `18cad6c607245682e0f4657e89b6ddc88ff8bdc073af8ea6a180a25ce378d64c`.
+
+The clean Release APK passed the startup export, certificate, Android version, CPU support, v2/v3 signature and 16 KiB ZIP alignment checks. The packaged HTML, JavaScript and CSS matched the files used by the visual replay byte for byte. An incremental x86_64 build again omitted a startup export and failed verification. Always use the clean build script for distribution.
+
+On the Android 9 x86_64 emulator, installing the 3.1 update over 3.0.1 preserved the dark theme, user ID 10067 and first installation time 2026-12-12 05:38:35. There were no real battery readings on the emulator. Native Bluetooth discovery and the physical ARM64 upgrade still need acceptance on a phone.
+
+When switching a development checkout from the old bitmap splash screen to the vector asset, an incremental Debug build can report a missing drawable. Clean the previous output or use a fresh `--artifacts-path` for the build.
 
 ## Recover after a crash
 
