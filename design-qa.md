@@ -1,6 +1,6 @@
 # Solar Master 3.1 visual review
 
-The screenshots below come from the packaged front end running in Chromium with deterministic, synthetic readings. The scanner uses simulated discovery results. No battery or production database participates in replay.
+The first gallery and both theme comparisons come from the packaged front end running in Chromium with deterministic, synthetic readings. In that gallery, the scanner uses simulated discovery results. No battery or production database participates in replay.
 
 | Charging | Discharging |
 |---|---|
@@ -48,6 +48,18 @@ The replay measures scanner text against the computed solid background. A ratio 
 The first capture showed the search button reaching behind bottom navigation at a short viewport height. A compact illustration and tighter vertical spacing now keep the button above navigation at 384 × 613 and 320 × 568. The startup logo and the dashboard share the sunrise mark. The view applies the selected theme before loading its first readings and hides the gauge pointer until a valid charge level arrives.
 
 The scanner replay exercises multiple devices, a device name containing markup, permission denial, disabled Bluetooth, unsupported hardware, retries, closing the connection screen and opening connection details without disconnecting. The replay also checks that a direction change suppresses the previous forecast and old cell readings cannot raise a new spread warning.
+
+## Installed Android build
+
+These captures show version 3.1.0 (7), Release x86_64, on Android 9 at 480 × 856. This emulator lacks BLE. The Android screenshots contain no simulated telemetry. The APK for ARM64 uses the same HTML, CSS and JavaScript.
+
+| Launch | Overview | Bluetooth unavailable | System |
+|---|---|---|---|
+| ![Splash](docs/qa/solar31/android-splash.png) | ![Start in dark mode](docs/qa/solar31/android-inicio.png) | ![Connection unavailable](docs/qa/solar31/android-conexion.png) | ![Preferences](docs/qa/solar31/android-sistema.png) |
+
+An update during startup triggered [recovery](docs/qa/solar31/android-recovery.png). Opening without automatic reconnection restored the dashboard. The search action opened the Bluetooth unavailable state. Android Back returned to the dashboard. The scanner and the search button fit the viewport. The emulator retained the previous theme across the upgrade. Switching to the [light theme](docs/qa/solar31/android-light.png) changed the dashboard immediately. The Android crash log was empty after these interactions.
+
+System UI temporarily stopped responding while the host was compiling and emulating the CPU in software. The final launch reached the recovery activity in 30.524 seconds. This timing does not establish phone performance. Physical discovery, TalkBack, notification and battery behavior remain device checks.
 
 ## Android acceptance
 
