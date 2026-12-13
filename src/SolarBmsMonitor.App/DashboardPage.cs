@@ -12,6 +12,9 @@ public sealed class DashboardPage : ContentPage
     readonly MonitorViewModel vm;
     readonly SqliteBatteryRepository db;
     readonly AndroidBleMonitorService ble;
+    CancellationTokenSource? scan;
+    int scanOffset;
+    bool connectionVisible;
     bool ready,
         busy;
     int range = 24,
@@ -80,7 +83,13 @@ public sealed class DashboardPage : ContentPage
         };
         viewport.Children.Add(browser);
         Content = viewport;
+        browser.SetAppThemeColor(BackgroundColorProperty, Color.FromArgb("#F6F9FA"), Color.FromArgb("#09141E"));
         browser.Navigating += Navigate;
+        vm.ConnectionSucceeded += (_, _) =>
+        {
+            if (connectionVisible)
+                _ = CloseConnectionAsync(true);
+        };
         vm.PropertyChanged += (_, e) =>
         {
             if (e.PropertyName == nameof(vm.Snapshot) || e.PropertyName == nameof(vm.IsConnected))
@@ -98,6 +107,8 @@ public sealed class DashboardPage : ContentPage
             try
             {
                 var html = await ReadAsync("index.html");
+                if (DarkTheme)
+                    html = html.Replace("<body>", "<body class=\"night\">", StringComparison.Ordinal);
                 browser.Source = new HtmlWebViewSource
                 {
                     Html = html.Replace(
@@ -124,6 +135,9 @@ public sealed class DashboardPage : ContentPage
             }
         };
     }
+
+    static bool DarkTheme =>
+        Preferences.Get("dark", Application.Current?.RequestedTheme == AppTheme.Dark);
 
     static async Task<string> ReadAsync(string name)
     {
@@ -160,7 +174,54 @@ public sealed class DashboardPage : ContentPage
         }
     }
 
-    public Task SelectAsync(int index) => ScriptAsync($"tab({index})");
+    protected override bool OnBackButtonPressed()
+    {
+        if (!connectionVisible)
+            return base.OnBackButtonPressed();
+        _ = CloseConnectionAsync();
+        return true;
+    }
+
+    async Task CloseConnectionAsync(bool connected = false)
+    {
+        connectionVisible = false;
+        scan?.Cancel();
+        await ScriptAsync(connected ? "closeScanner(true)" : "closeScanner(false)");
+    }
+
+    async Task ScanAsync()
+    {
+        if (!connectionVisible || scan != null || vm.IsConnecting || vm.IsConnected || vm.Suspended)
+            return;
+        vm.CancelRetry();
+        using var source = new CancellationTokenSource();
+        scan = source;
+        var token = source.Token;
+        try
+        {
+            for (var attempt = 1; attempt <= BleScanRetryPolicy.MaximumAutomaticAttempts; attempt++)
+            {
+                // Every rescan invalidates old buttons. The view can only select a
+                // result from this scan, never supply an arbitrary BLE address.
+                scanOffset += vm.Devices.Count + 1;
+                var outcome = await vm.ScanAsync(token);
+                if (!BleScanRetryPolicy.ShouldRetry(outcome, attempt))
+                {
+                    if (BleScanRetryPolicy.IsRetryableOutcome(outcome))
+                        vm.MarkAutomaticScanLimitReached();
+                    break;
+                }
+                await Task.Delay(BleScanRetryPolicy.DelayAfterAttempt(attempt), token);
+                if (vm.Suspended || vm.IsConnected || vm.IsConnecting)
+                    break;
+            }
+        }
+        catch (OperationCanceledException) when (token.IsCancellationRequested) { }
+        finally
+        {
+            scan = null;
+        }
+    }
 
     Task<bool> ErrorAsync(Exception error) =>
         ScriptAsync($"notice({JsonSerializer.Serialize(error.Message)})");
@@ -190,13 +251,22 @@ public sealed class DashboardPage : ContentPage
                 vm.Reserve,
                 vm.IsConnected,
                 vm.IsConnecting,
+                scanner = connectionVisible ? new
+                {
+                    active = scan != null,
+                    outcome = vm.LastScanOutcome?.ToString(),
+                    results = vm.Devices.Select((d, i) => new
+                    {
+                        key = scanOffset + i,
+                        d.Name,
+                        d.Rssi,
+                        remembered = d.DeviceId == Preferences.Get("device", ""),
+                    }),
+                } : null,
                 vm.StatusMessage,
                 name = Preferences.Get("name", ""),
                 auto = Preferences.Get("auto", false),
-                dark = Preferences.Get(
-                    "dark",
-                    Application.Current?.RequestedTheme == AppTheme.Dark
-                ),
+                dark = DarkTheme,
                 bg = MonitorService.Active,
                 db.RawDays,
                 db.WriteMs,
@@ -295,14 +365,36 @@ public sealed class DashboardPage : ContentPage
             switch (parts[0])
             {
                 case "scan":
-                    vm.CancelRetry();
-                    await shell.ShowConnectionAsync();
+                    if (connectionVisible)
+                        break;
+                    connectionVisible = await ScriptAsync("openScanner()");
+                    await ScanAsync();
+                    break;
+                case "rescan":
+                    await ScanAsync();
+                    break;
+                case "back":
+                    await CloseConnectionAsync();
+                    break;
+                case "choose" when connectionVisible && !vm.IsConnected && !vm.IsConnecting:
+                    var index = arg - scanOffset;
+                    if (index >= 0 && index < vm.Devices.Count)
+                    {
+                        var selected = vm.Devices[index];
+                        scan?.Cancel();
+                        await vm.ConnectAsync(selected);
+                    }
+                    break;
+                case "permissions" when connectionVisible:
+                    AppInfo.ShowSettingsUI();
                     break;
                 case "refresh":
                     vm.RefreshTelemetryCommand.Execute(null);
                     break;
                 case "disconnect":
                     vm.DisconnectCommand.Execute(null);
+                    if (connectionVisible)
+                        await CloseConnectionAsync();
                     break;
                 case "diagnostics":
                     await shell.ShowDiagnosticsAsync();

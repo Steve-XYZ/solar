@@ -91,8 +91,10 @@ public sealed class EdgeTests
     public void ChargeAndDischargeForecastsUseDifferentTargets()
     {
         var charging = Forecast.Estimate(75, 25, 8, [1000], 250);
+        Assert.True(charging.Charging);
         Assert.Equal(2, charging.Hours);
         var discharge = Forecast.Estimate(75, 25, 8, [-1000], 500);
+        Assert.False(discharge.Charging);
         Assert.Equal(4000d / 900, discharge.Hours!.Value, 6);
         Assert.Null(Forecast.Estimate(75, 25, 8, [0], null).Hours);
     }

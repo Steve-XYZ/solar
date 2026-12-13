@@ -62,6 +62,8 @@ public sealed record Forecast(
     string Confidence
 )
 {
+    public bool? Charging { get; init; }
+
     public static Forecast Estimate(
         double soc,
         double reserve,
@@ -89,7 +91,8 @@ public sealed record Forecast(
             wh / watts / (1 + variability),
             wh / watts / (1 - variability),
             variability > .25 ? "Baja · carga variable o pocos datos" : "Media · potencia estable"
-        );
+        )
+        { Charging = charging };
     }
 }
 

@@ -5,7 +5,7 @@
 
 
     <Style ApplyToDerivedTypes="True" TargetType="Page">
-        <Setter Property="BackgroundColor" Value="{AppThemeBinding Light={StaticResource WarmWhite}, Dark=#081322}" />
+        <Setter Property="BackgroundColor" Value="{AppThemeBinding Light={StaticResource WarmWhite}, Dark=#09141E}" />
         <Setter Property="Padding" Value="0" />
     </Style>
 
@@ -36,7 +36,7 @@
     <Style BasedOn="{StaticResource BaseButton}" TargetType="Button" />
 
     <Style TargetType="Border">
-        <Setter Property="BackgroundColor" Value="{AppThemeBinding Light={StaticResource Surface}, Dark=#112238}" />
+        <Setter Property="BackgroundColor" Value="{AppThemeBinding Light={StaticResource Surface}, Dark=#12232F}" />
         <Setter Property="Stroke" Value="{AppThemeBinding Light={StaticResource Hairline}, Dark=#29405A}" />
         <Setter Property="StrokeShape" Value="RoundRectangle 20" />
         <Setter Property="StrokeThickness" Value="1" />
@@ -100,7 +100,7 @@
         BasedOn="{StaticResource BaseButton}"
         TargetType="Button">
         <Setter Property="BackgroundColor" Value="{AppThemeBinding Light={StaticResource BlueLight}, Dark=#19365E}" />
-        <Setter Property="TextColor" Value="{StaticResource Primary}" />
+        <Setter Property="TextColor" Value="{AppThemeBinding Light={StaticResource Primary}, Dark=#7BC7FF}" />
     </Style>
 
     <Style x:Key="Headline" TargetType="Label">
@@ -124,7 +124,7 @@
     <Style x:Key="BodyText" TargetType="Label">
         <Setter Property="FontSize" Value="14" />
         <Setter Property="LineHeight" Value="1.35" />
-        <Setter Property="TextColor" Value="{StaticResource Gray600}" />
+        <Setter Property="TextColor" Value="{AppThemeBinding Light={StaticResource TextSecondary}, Dark=#B8CBD7}" />
     </Style>
 
     <Style x:Key="StatLabel" TargetType="Label">
@@ -143,7 +143,7 @@
     <Style x:Key="MonoValue" TargetType="Label">
         <Setter Property="FontFamily" Value="monospace" />
         <Setter Property="FontSize" Value="11" />
-        <Setter Property="TextColor" Value="{StaticResource Gray600}" />
+        <Setter Property="TextColor" Value="{AppThemeBinding Light={StaticResource TextSecondary}, Dark=#B8CBD7}" />
     </Style>
 
     <Style x:Key="EmptyState" TargetType="Label">
@@ -154,7 +154,7 @@
     </Style>
 
     <Style x:Key="Card" TargetType="Border">
-        <Setter Property="BackgroundColor" Value="{AppThemeBinding Light={StaticResource Surface}, Dark=#112238}" />
+        <Setter Property="BackgroundColor" Value="{AppThemeBinding Light={StaticResource Surface}, Dark=#12232F}" />
         <Setter Property="Padding" Value="16" />
         <Setter Property="Stroke" Value="{AppThemeBinding Light={StaticResource Hairline}, Dark=#29405A}" />
         <Setter Property="StrokeShape" Value="RoundRectangle 18" />

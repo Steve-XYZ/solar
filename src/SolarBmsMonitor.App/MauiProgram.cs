@@ -44,7 +44,6 @@ public static class MauiProgram
         builder.Services.AddSingleton<IExportService, LocalExportService>();
         builder.Services.AddSingleton<MonitorViewModel>();
         builder.Services.AddSingleton<AppShell>();
-        builder.Services.AddSingleton<DevicesPage>();
         builder.Services.AddSingleton<DashboardPage>();
         builder.Services.AddSingleton<HistoryPage>();
         builder.Services.AddSingleton<DiagnosticsPage>();

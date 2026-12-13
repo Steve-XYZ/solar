@@ -3,8 +3,8 @@
     x:Class="SolarBmsMonitor.App.DiagnosticsPage"
     xmlns="http://schemas.microsoft.com/dotnet/2021/maui"
     xmlns:x="http://schemas.microsoft.com/winfx/2009/xaml"
-    BackgroundColor="{AppThemeBinding Light={StaticResource WarmWhite}, Dark=#081322}"
-    Title="Diagnóstico">
+    BackgroundColor="{AppThemeBinding Light={StaticResource WarmWhite}, Dark=#09141E}"
+    Title="Diagnóstico BLE">
 
     <Grid
         Padding="18,16,18,0"
@@ -12,10 +12,9 @@
         RowSpacing="12">
 
         <VerticalStackLayout Spacing="4">
-            <Label Style="{StaticResource PageTitle}" Text="Diagnóstico BLE" />
             <Label
                 Style="{StaticResource BodyText}"
-                Text="Registra el perfil GATT y frames; no permite enviar comandos arbitrarios." />
+                Text="Consulta el perfil de conexión y las tramas recibidas." />
         </VerticalStackLayout>
 
         <Border
@@ -49,7 +48,7 @@
                     <Label
                         FontFamily="OpenSansSemibold"
                         FontSize="14"
-                        Text="Capturar frames"
+                        Text="Capturar tramas"
                         TextColor="{AppThemeBinding Light={StaticResource Navy}, Dark=#F1F7FF}" />
                     <Label Style="{StaticResource BodySecondary}" Text="Guarda cada trama recibida en el registro." />
                 </VerticalStackLayout>
@@ -75,7 +74,7 @@
 
             <CollectionView Grid.Row="1" ItemsSource="{Binding GattProfile.Services}">
                 <CollectionView.EmptyView>
-                    <Label Style="{StaticResource EmptyState}" Text="Conecte una batería para descubrir el perfil GATT." />
+                    <Label Style="{StaticResource EmptyState}" Text="Conecta una batería para descubrir el perfil GATT." />
                 </CollectionView.EmptyView>
 
                 <CollectionView.ItemsLayout>
@@ -113,7 +112,7 @@
                                                     FontSize="10"
                                                     IsVisible="{Binding IsSelectedNotificationChannel}"
                                                     Text="NOTIFY"
-                                                    TextColor="{StaticResource Success}"
+                                                    TextColor="{AppThemeBinding Light={StaticResource SecondaryDarkText}, Dark=#55E5BC}"
                                                     VerticalOptions="Center" />
                                             </Grid>
                                         </DataTemplate>

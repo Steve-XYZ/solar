@@ -126,13 +126,10 @@ public sealed class MonitorViewModel : ObservableObject, IDisposable
     private BatterySnapshot? _previousSnapshot;
     private EnergyEstimate? _energyEstimate;
     private BleDevice? _selectedDevice;
-    private BleDevice? _featuredDevice;
-    private BleScanOutcome? _lastScanOutcome;
     private GattProfile? _gattProfile;
     private string _statusMessage = "Listo para escanear.";
     private string _lastExportPath = string.Empty;
     private bool _diagnosticsEnabled;
-    private bool _isScanning;
     private bool _isConnecting;
     private bool _isConnected;
 
@@ -150,8 +147,6 @@ public sealed class MonitorViewModel : ObservableObject, IDisposable
         Diagnostics = [];
         History = [];
 
-        ScanCommand = new AsyncCommand(_ => ScanAsync());
-        ConnectCommand = new AsyncCommand(ConnectAsync, parameter => parameter is BleDevice);
         DisconnectCommand = new AsyncCommand(_ => DisconnectAsync());
         RefreshTelemetryCommand = new AsyncCommand(_ => RefreshTelemetryAsync());
         ExportDiagnosticsCommand = new AsyncCommand(_ => ExportDiagnosticsAsync());
@@ -175,8 +170,6 @@ public sealed class MonitorViewModel : ObservableObject, IDisposable
     public ObservableCollection<BatterySnapshot> History { get; }
     public event EventHandler? ConnectionSucceeded;
     public event EventHandler? ConnectionEnded;
-    public ICommand ScanCommand { get; }
-    public ICommand ConnectCommand { get; }
     public ICommand DisconnectCommand { get; }
     public ICommand RefreshTelemetryCommand { get; }
     public ICommand ExportDiagnosticsCommand { get; }
@@ -211,23 +204,6 @@ public sealed class MonitorViewModel : ObservableObject, IDisposable
         }
     }
 
-    public BleDevice? FeaturedDevice
-    {
-        get => _featuredDevice;
-        private set
-        {
-            if (SetProperty(ref _featuredDevice, value))
-            {
-                OnPropertyChanged(nameof(HasFeaturedDevice));
-                OnPropertyChanged(nameof(ConnectionHeadline));
-                OnPropertyChanged(nameof(ConnectionSubheadline));
-                OnPropertyChanged(nameof(ConnectionActionText));
-                OnPropertyChanged(nameof(SignalStrengthText));
-                OnPropertyChanged(nameof(SignalProgress));
-            }
-        }
-    }
-
     public GattProfile? GattProfile
     {
         get => _gattProfile;
@@ -258,31 +234,13 @@ public sealed class MonitorViewModel : ObservableObject, IDisposable
         }
     }
 
-    public bool IsScanning
-    {
-        get => _isScanning;
-        private set
-        {
-            if (SetProperty(ref _isScanning, value))
-            {
-                OnPropertyChanged(nameof(ConnectionHeadline));
-                OnPropertyChanged(nameof(ConnectionSubheadline));
-            }
-        }
-    }
+    public bool IsScanning { get; private set; }
+    public BleScanOutcome? LastScanOutcome { get; private set; }
 
     public bool IsConnecting
     {
         get => _isConnecting;
-        private set
-        {
-            if (SetProperty(ref _isConnecting, value))
-            {
-                OnPropertyChanged(nameof(ConnectionHeadline));
-                OnPropertyChanged(nameof(ConnectionSubheadline));
-                OnPropertyChanged(nameof(ConnectionActionText));
-            }
-        }
+        private set => SetProperty(ref _isConnecting, value);
     }
 
     public bool IsConnected
@@ -292,68 +250,6 @@ public sealed class MonitorViewModel : ObservableObject, IDisposable
     }
 
     public bool HasSnapshot => Snapshot is not null;
-
-    public bool HasFeaturedDevice => FeaturedDevice is not null;
-
-    public string ConnectionHeadline =>
-        IsConnecting ? "Conectando con tu batería"
-        : HasFeaturedDevice ? "Batería encontrada"
-        : IsScanning ? "Buscando tu batería"
-        : LastScanOutcome switch
-        {
-            BleScanOutcome.PermissionDenied => "Permiso necesario",
-            BleScanOutcome.BluetoothDisabled => "Activa Bluetooth",
-            BleScanOutcome.Unsupported => "Bluetooth no disponible",
-            BleScanOutcome.RetryLimitReached => "No encontramos tu batería",
-            BleScanOutcome.TransientFailure => "No pudimos buscar",
-            _ => "Buscando tu batería",
-        };
-
-    public string ConnectionSubheadline =>
-        IsConnecting ? "Verificando el canal seguro de solo lectura"
-        : HasFeaturedDevice ? "La encontramos cerca de ti"
-        : IsScanning ? "El escaneo comenzó automáticamente"
-        : LastScanOutcome switch
-        {
-            BleScanOutcome.PermissionDenied => "Concede el permiso de dispositivos cercanos",
-            BleScanOutcome.BluetoothDisabled => "Enciéndelo y vuelve a esta pantalla",
-            BleScanOutcome.Unsupported => "Este dispositivo no ofrece Bluetooth Low Energy",
-            BleScanOutcome.RetryLimitReached =>
-                "Acércate al BMS y vuelve a esta pantalla para reintentar",
-            BleScanOutcome.TransientFailure => "Reintentaremos con una espera gradual",
-            BleScanOutcome.NoDeviceFound => "No detectamos ningún dispositivo PC-* cercano",
-            _ => "Preparando un nuevo escaneo",
-        };
-
-    private BleScanOutcome? LastScanOutcome
-    {
-        get => _lastScanOutcome;
-        set
-        {
-            if (_lastScanOutcome == value)
-            {
-                return;
-            }
-
-            _lastScanOutcome = value;
-            OnPropertyChanged(nameof(ConnectionHeadline));
-            OnPropertyChanged(nameof(ConnectionSubheadline));
-        }
-    }
-
-    public string ConnectionActionText => IsConnecting ? "Conectando…" : "Toca para conectar";
-
-    public string SignalStrengthText =>
-        FeaturedDevice?.Rssi switch
-        {
-            >= -60 => "Señal fuerte",
-            >= -75 => "Buena señal",
-            null => "Buscando señal",
-            _ => "Señal débil",
-        };
-
-    public double SignalProgress =>
-        FeaturedDevice is null ? 0 : Math.Clamp((FeaturedDevice.Rssi + 100d) / 50d, 0.12d, 1d);
 
     public string ConnectedDeviceText => SelectedDevice?.Name ?? "BMS conectado";
 
@@ -671,7 +567,6 @@ public sealed class MonitorViewModel : ObservableObject, IDisposable
         {
             LastScanOutcome = null;
             Devices.Clear();
-            FeaturedDevice = null;
             StatusMessage = "Buscando baterías PC-* cercanas…";
             if (_bleService.Availability == BleAvailability.Unsupported)
             {
@@ -739,9 +634,9 @@ public sealed class MonitorViewModel : ObservableObject, IDisposable
         return outcome;
     }
 
-    private async Task ConnectAsync(object? parameter)
+    public async Task ConnectAsync(BleDevice device)
     {
-        if (IsConnected || IsConnecting || parameter is not BleDevice device)
+        if (IsConnected || IsConnecting)
         {
             return;
         }
@@ -907,17 +802,14 @@ public sealed class MonitorViewModel : ObservableObject, IDisposable
     private void OnDeviceDiscovered(object? sender, BleDevice device) =>
         MainThread.BeginInvokeOnMainThread(() =>
         {
-            var existing = Devices.FirstOrDefault(item => item.DeviceId == device.DeviceId);
-            if (existing is not null)
+            if (!IsScanning) return;
+            for (int i = 0; i < Devices.Count; i++)
             {
-                Devices.Remove(existing);
+                if (Devices[i].DeviceId != device.DeviceId) continue;
+                Devices[i] = device;
+                return;
             }
-
             Devices.Add(device);
-            if (FeaturedDevice is null || device.Rssi > FeaturedDevice.Rssi)
-            {
-                FeaturedDevice = device;
-            }
         });
 
     private void OnConnectionStateChanged(object? sender, BleConnectionState state) =>
@@ -1221,41 +1113,6 @@ public sealed class MonitorViewModel : ObservableObject, IDisposable
         OnPropertyChanged(nameof(HasStaleTelemetry));
     }
 
-#if DEBUG
-    /// <summary>
-    /// Debug-only fixture. The dashboard cannot be reached on an emulator
-    /// because no BMS answers there, and a fixed layout has to be checked for
-    /// clipping before it reaches hardware. It never persists and it is
-    /// compiled out of Release, so the shipped app still has no simulated data.
-    /// </summary>
-    public void ApplyPreviewSnapshot()
-    {
-        double[] cells = [3.336, 3.341, 3.338, 3.344, 3.335, 3.340, 3.339, 3.342];
-        _recentPower.Clear();
-        _recentPower.AddRange([168, 172, 170, 169, 171, 170]);
-        SelectedDevice ??= new BleDevice("PC-5C0A", "PREVIEW", -62, DateTimeOffset.UtcNow);
-        Snapshot = new BatterySnapshot(
-            DateTimeOffset.UtcNow,
-            "PREVIEW",
-            93,
-            98,
-            26.71,
-            6.35,
-            BatteryCalculations.PowerWatts(26.71, 6.35),
-            279,
-            null,
-            300,
-            5,
-            cells,
-            [29.5, 31.5, 30.2],
-            BatteryCalculations.CellDeltaMillivolts(cells),
-            ChargeState.Charging,
-            [],
-            DataQuality.Valid,
-            false
-        );
-    }
-#endif
 
     private static string FormatDuration(double hours)
     {
