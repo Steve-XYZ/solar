@@ -81,6 +81,16 @@ public sealed class DashboardPage : ContentPage
                 root.LayoutChange -= Resize;
             root = null;
         };
+        browser.HandlerChanged += (_, _) =>
+        {
+            // WebView 66 on Android 9 can render a populated 2D canvas as a blank
+            // layer. Keep normal acceleration on newer WebViews.
+            if (browser.Handler?.PlatformView is global::Android.Webkit.WebView view
+                && global::Android.Webkit.WebView.CurrentWebViewPackage?.VersionName?.StartsWith(
+                    "66.", StringComparison.Ordinal
+                ) == true)
+                view.SetLayerType(global::Android.Views.LayerType.Software, null);
+        };
         viewport.Children.Add(browser);
         Content = viewport;
         browser.SetAppThemeColor(BackgroundColorProperty, Color.FromArgb("#F6F9FA"), Color.FromArgb("#09141E"));
@@ -106,13 +116,6 @@ public sealed class DashboardPage : ContentPage
                 return;
             try
             {
-                // WebView 66 on Android 9 can render a populated 2D canvas as a blank
-                // layer. Keep normal acceleration on newer WebViews.
-                if (browser.Handler?.PlatformView is global::Android.Webkit.WebView view
-                    && global::Android.Webkit.WebView.CurrentWebViewPackage?.VersionName?.StartsWith(
-                        "66.", StringComparison.Ordinal
-                    ) == true)
-                    view.SetLayerType(global::Android.Views.LayerType.Software, null);
                 var html = await ReadAsync("index.html");
                 if (DarkTheme)
                     html = html.Replace("<body>", "<body class=\"night\">", StringComparison.Ordinal);
