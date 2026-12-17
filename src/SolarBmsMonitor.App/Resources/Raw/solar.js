@@ -155,7 +155,10 @@ function renderScanner(v) {
       case "Unsupported":
         title = "Bluetooth no disponible";
         desc =
-          "Este dispositivo no admite Bluetooth de bajo consumo. Puedes consultar el historial guardado.";
+          "Este dispositivo no admite Bluetooth de bajo consumo. " +
+          (v.s
+            ? "Puedes consultar el historial guardado."
+            : "Para conectar la batería necesitas un teléfono compatible.");
         command = "back";
         action = "Volver al panel";
         break;

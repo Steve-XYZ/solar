@@ -108,6 +108,9 @@ with sync_playwright() as pw:
         ("TransientFailure", "rescan"),
     ]:
         p.evaluate("live", dict(Reserve=10, RawDays=2, scanner=dict(outcome=outcome)))
+        if outcome == "Unsupported" and not baseline:
+            assert "teléfono compatible" in p.locator("#scanText").text_content()
+            assert "historial" not in p.locator("#scanText").text_content()
         p.screenshot(path=out / (outcome + ".png"))
         p.locator("#scanAction").click()
         assert p.evaluate("actions.pop()") == action
@@ -404,6 +407,11 @@ with sync_playwright() as pw:
     assert p.locator("#duration").text_content() == "—"
     assert p.locator("#empty").is_visible()
     p.screenshot(path=out / "cached.png")
+    if not baseline:
+        p.evaluate("openScanner()")
+        p.evaluate("live", {**v, "scanner": {"outcome": "Unsupported"}})
+        assert "historial guardado" in p.locator("#scanText").text_content()
+        p.evaluate("closeScanner(false)")
     p.evaluate("tab(1)")
     p.screenshot(path=out / "offline-energy.png")
     if not baseline:

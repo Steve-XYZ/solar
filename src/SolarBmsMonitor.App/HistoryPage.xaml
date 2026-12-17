@@ -12,6 +12,11 @@
         RowSpacing="14">
 
         <VerticalStackLayout Spacing="4">
+            <VerticalStackLayout.Triggers>
+                <DataTrigger TargetType="VerticalStackLayout" Binding="{Binding History.Count}" Value="0">
+                    <Setter Property="IsVisible" Value="False" />
+                </DataTrigger>
+            </VerticalStackLayout.Triggers>
             <Label
                 Style="{StaticResource BodyText}"
                 Text="Hora local · Para ver otros periodos, abre Energía." />
@@ -31,7 +36,7 @@
 
         <CollectionView Grid.Row="2" ItemsSource="{Binding History}">
             <CollectionView.EmptyView>
-                <Label Style="{StaticResource EmptyState}" Text="Todavía no hay lecturas guardadas. Conecta la batería para empezar." />
+                <Label Style="{StaticResource EmptyState}" Text="Todavía no hay lecturas guardadas. Para empezar, conecta la batería desde un teléfono compatible con Bluetooth de bajo consumo." />
             </CollectionView.EmptyView>
 
             <CollectionView.ItemsLayout>
