@@ -1,6 +1,6 @@
 using System.Text.Json;
-using SolarBmsMonitor.App.Services;
 using SolarBmsMonitor.App.Platforms.Android;
+using SolarBmsMonitor.App.Services;
 using SolarBmsMonitor.App.ViewModels;
 using SolarBmsMonitor.Core.Models;
 using SolarBmsMonitor.Core.Services;
