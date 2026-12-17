@@ -1,7 +1,16 @@
 // Only compiled into the desktop test project, alongside the app's real view model.
 // Deliver synthetic callbacks inline so tests control their exact order.
+using System.Threading.Channels;
 using SolarBmsMonitor.Core.Models;
 using SolarBmsMonitor.Core.Services;
+
+namespace SolarBmsMonitor.App.Services
+{
+    internal static class FileSystem
+    {
+        public static string AppDataDirectory { get; set; } = "";
+    }
+}
 
 namespace SolarBmsMonitor.App.ViewModels
 {
@@ -49,7 +58,9 @@ namespace SolarBmsMonitor.App.Platforms.Android
         public event EventHandler<BleConnectionState>? ConnectionStateChanged;
         public event EventHandler<BleDevice>? DeviceDiscovered;
         public event EventHandler<DiagnosticEntry>? DiagnosticEntryReceived { add { } remove { } }
-        public event EventHandler<BatterySnapshot>? SnapshotReceived { add { } remove { } }
+        public event EventHandler<BatterySnapshot>? SnapshotReceived;
+        private readonly Channel<(BatterySnapshot Reading, TaskCompletionSource Applied)> _samples =
+            Channel.CreateUnbounded<(BatterySnapshot, TaskCompletionSource)>();
         public TaskCompletionSource<CancellationToken> FirstPoll { get; set; } =
             new(TaskCreationOptions.RunContinuationsAsynchronously);
 
@@ -76,10 +87,19 @@ namespace SolarBmsMonitor.App.Platforms.Android
             return Task.CompletedTask;
         }
 
-        public Task QueryTelemetryAsync(CancellationToken token)
+        public async Task DeliverNextPollAsync(BatterySnapshot reading)
+        {
+            var applied = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+            await _samples.Writer.WriteAsync((reading, applied));
+            await applied.Task.WaitAsync(TimeSpan.FromSeconds(5));
+        }
+
+        public async Task QueryTelemetryAsync(CancellationToken token)
         {
             FirstPoll.TrySetResult(token);
-            return Task.Delay(Timeout.Infinite, token);
+            var (reading, applied) = await _samples.Reader.ReadAsync(token);
+            SnapshotReceived?.Invoke(this, reading);
+            applied.SetResult();
         }
 
         public Task ScanAsync(TimeSpan duration, CancellationToken token)
@@ -89,7 +109,8 @@ namespace SolarBmsMonitor.App.Platforms.Android
                 DeviceDiscovered?.Invoke(this, Discovery);
             return Task.CompletedTask;
         }
-        public DiagnosticReport CreateDiagnosticReport() => throw new NotSupportedException();
+        public DiagnosticReport CreateDiagnosticReport() =>
+            new("test", Discovery, CurrentProfile, [], 1, 0, 0, DateTimeOffset.UnixEpoch);
         public void Refresh() => throw new NotSupportedException();
         public ValueTask DisposeAsync() => ValueTask.CompletedTask;
     }

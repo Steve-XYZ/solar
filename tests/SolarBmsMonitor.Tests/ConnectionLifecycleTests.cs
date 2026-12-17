@@ -1,3 +1,5 @@
+using System.Text.Json;
+using SolarBmsMonitor.App.Services;
 using SolarBmsMonitor.App.Platforms.Android;
 using SolarBmsMonitor.App.ViewModels;
 using SolarBmsMonitor.Core.Models;
@@ -80,6 +82,71 @@ public sealed class ConnectionLifecycleTests : IBatteryRepository, IExportServic
         Preferences.Set("auto", true);
         await model.ResumeAsync();
         Assert.False(model.IsConnected);
+    }
+
+    [Fact]
+    public async Task DiagnosticsJsonDuringSetupKeepsSystemAndCellReadingsRefreshing()
+    {
+        var directory = Directory.CreateTempSubdirectory();
+        FileSystem.AppDataDirectory = directory.FullName;
+        try
+        {
+            await using var transport = new AndroidBleMonitorService { Discovery = Device };
+            using var model = new MonitorViewModel(transport, this, new LocalExportService());
+            var connecting = model.ConnectAsync(Device);
+            Assert.False(connecting.IsCompleted);
+
+            // Use the command bound by DiagnosticsPage while the session insert is gated.
+            var exported = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+            var command = model.ExportDiagnosticsCommand;
+            command.CanExecuteChanged += (_, _) =>
+            {
+                if (command.CanExecute(null))
+                    exported.TrySetResult();
+            };
+            command.Execute(null);
+            await exported.Task.WaitAsync(TimeSpan.FromSeconds(5));
+            var json = await File.ReadAllTextAsync(model.LastExportPath);
+            var report = JsonSerializer.Deserialize<DiagnosticReport>(json);
+            Assert.Equal(Device.DeviceId, report?.Device?.DeviceId);
+            Assert.True(report?.Profile?.NotificationsEnabled);
+
+            _session.SetResult();
+            await connecting;
+            var token = await transport.FirstPoll.Task.WaitAsync(TimeSpan.FromSeconds(5));
+            var time = DateTimeOffset.UtcNow.AddSeconds(-4);
+            var sample = new BatterySnapshot(time, Device.DeviceId, 78, 99, 26, -10, -260, 234,
+                null, 300, 127, [], [], null, ChargeState.Discharging, [], DataQuality.Valid, false);
+            for (var i = 0; i < 3; i++)
+            {
+                // A cell reply reuses the system timestamp, as in AndroidBleMonitorService.
+                var system = time.AddSeconds(i);
+                sample = sample with { Timestamp = system, PowerWatts = -260 - i };
+                await transport.DeliverNextPollAsync(sample);
+                Assert.Equal(system, model.Snapshot?.Timestamp);
+                Assert.Equal(-260d - i, model.Snapshot?.PowerWatts);
+                var cells = system.AddMilliseconds(250);
+                double voltage = 3.32 + i * .001;
+                sample = sample with
+                {
+                    CellsAt = cells,
+                    CellVoltages = [voltage, 3.32, 3.32, 3.32, 3.32, 3.32, 3.32, 3.32],
+                };
+                await transport.DeliverNextPollAsync(sample);
+                Assert.Equal(cells, model.Snapshot?.CellsAt);
+                Assert.Equal(voltage, model.Snapshot?.CellVoltages[0]);
+                Assert.Equal(-260d - i, model.Snapshot?.PowerWatts);
+                Assert.True(model.IsConnected);
+                Assert.False(token.IsCancellationRequested);
+            }
+            model.DisconnectCommand.Execute(null);
+            Assert.True(token.IsCancellationRequested);
+        }
+        finally
+        {
+            FileSystem.AppDataDirectory = "";
+            directory.Delete(recursive: true);
+        }
     }
 
     [Fact]
