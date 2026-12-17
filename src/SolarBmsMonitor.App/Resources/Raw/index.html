@@ -97,7 +97,7 @@
               <h1>Resumen</h1>
               <small id="age"></small>
             </div>
-            <p id="empty" hidden></p>
+            <p id="empty" role="status" hidden></p>
             <p id="risk" role="status" hidden></p>
             <div class="dial">
               <svg viewBox="0 0 300 216" aria-hidden="true">
@@ -113,15 +113,24 @@
                 ><span id="energy"></span>
               </div>
             </div>
+            <span class="srOnly" id="powerHint"
+              >Abrir historial de potencia</span
+            >
             <div class="live">
-              <button onclick="showPower()" class="power">
+              <button
+                onclick="showPower()"
+                class="power"
+                aria-describedby="powerHint"
+              >
                 <small id="powerLabel">Potencia</small><b id="power">—</b
-                ><canvas
-                  id="spark"
-                  aria-label="Potencia en los últimos 90 segundos"
-                ></canvas>
+                ><canvas id="spark" aria-hidden="true"></canvas>
               </button>
-              <button onclick="explain()" aria-expanded="false" id="estimate">
+              <button
+                onclick="explain()"
+                aria-expanded="false"
+                aria-controls="assumptions"
+                id="estimate"
+              >
                 <small id="eta">Autonomía</small><b id="duration">—</b
                 ><span id="confidence"></span>
               </button>
@@ -149,6 +158,7 @@
             Ya puedes probar la calculadora.
           </p>
           <div id="analytics">
+            <p id="energyAge" hidden></p>
             <div class="stats today"></div>
             <div id="energyPlot"></div>
             <details>
@@ -186,8 +196,9 @@
           <details id="calculator">
             <summary>Calcular autonomía</summary>
             <article id="calc">
+              <p id="scenarioNote"></p>
               <label
-                >Carga actual <output></output
+                >Carga inicial <output></output
                 ><input type="range" id="level" value="80"
               /></label>
               <label
@@ -200,16 +211,18 @@
                   onchange="send('reserve/' + this.value)"
               /></label>
               <label
-                >Capacidad útil (kWh)<input
+                >Capacidad total (kWh)<input
                   id="capacity"
-                  type="number"
-                  value="7.68"
-                  min=".1"
-                  max="100"
-                  step=".01"
+                  type="text"
+                  inputmode="decimal"
+                  value="7,68"
               /></label>
               <label
-                >Potencia (W)<input type="number" id="load" min="1" value="500"
+                >Potencia (W)<input
+                  type="text"
+                  inputmode="decimal"
+                  id="load"
+                  value="500"
               /></label>
               <div class="row">
                 <button onclick="scenario(100)">100 W</button
@@ -223,7 +236,7 @@
                 >Eficiencia del inversor <output></output
                 ><input type="range" min="50" value="92" id="eff"
               /></label>
-              <b id="result" role="status"></b>
+              <b id="result" role="status" aria-atomic="true"></b>
               <p>
                 A potencia constante, sin aportes externos. La reserva se guarda
                 para la previsión. Los demás ajustes solo afectan al cálculo.
@@ -242,15 +255,21 @@
           </p>
           <div id="cellDetails">
             <div class="stats" id="extremes"></div>
-            <div aria-label="Voltajes y desviaciones" id="cellList"></div>
+            <div
+              aria-label="Voltajes y desviaciones"
+              role="group"
+              id="cellList"
+            ></div>
             <p>
-              Toca una celda para ver su historial. Las barras muestran la
-              diferencia con la media. Una lectura máxima o mínima aislada no
-              indica un desequilibrio. Balanceo activo sin verificar.
+              Toca una celda para ver su historial. Cada barra indica la
+              desviación respecto a la media (hasta ±20 mV). Una lectura máxima
+              o mínima aislada no indica un desequilibrio. Balanceo activo sin
+              verificar.
             </p>
             <h2>Temperaturas</h2>
+            <small id="sensorAge"></small>
             <div id="temps"></div>
-            <h2 id="trendTitle">Historial por celda</h2>
+            <h2 id="trendTitle" tabindex="-1">Historial por celda</h2>
             <div id="cellPlot"></div>
             <details>
               <summary>Desviación frente a la media</summary>
@@ -280,12 +299,17 @@
             >Reconexión automática<input
               type="checkbox"
               id="auto"
+              aria-describedby="autoNote"
               onchange="toggle(this)"
           /></label>
+          <small id="autoNote"
+            >Vuelve a buscar la última batería si se pierde la conexión.</small
+          >
           <label
             >Monitorizar en segundo plano<input
               type="checkbox"
               id="bg"
+              aria-describedby="bgNote"
               onchange="toggle(this)"
           /></label>
           <small id="bgNote"></small>
@@ -355,7 +379,9 @@
           </details>
         </section>
         <article id="plot" hidden>
-          <div id="ranges"></div>
+          <div id="ranges" role="group" aria-label="Periodo"></div>
+          <p id="queryStatus" role="status" hidden></p>
+          <button id="retryHistory" hidden>Reintentar consulta</button>
           <select
             id="metric"
             aria-label="Serie histórica"
@@ -367,14 +393,36 @@
               id="overlay"
               onchange="draw()"
           /></label>
-          <canvas id="chart" aria-label="Histórico interactivo"></canvas>
+          <canvas
+            id="chart"
+            aria-label="Historial en hora local"
+            aria-describedby="tooltip chartHint"
+            role="img"
+          ></canvas>
+          <p id="chartHint"></p>
           <div id="tooltip" aria-live="polite"></div>
           <div class="row controls">
-            <button aria-label="Anterior" onclick="move(-1)">‹</button>
-            <button aria-label="Alejar" onclick="zoom(0.5)">−</button>
+            <button
+              id="prev"
+              aria-label="Lectura anterior"
+              onclick="stepReading(-1)"
+            >
+              ‹
+            </button>
+            <button id="out" aria-label="Alejar" onclick="zoom(0.5)">−</button>
             <button onclick="resetPlot()">Restablecer</button>
-            <button aria-label="Acercar" onclick="zoom(2)">+</button>
-            <button aria-label="Siguiente" onclick="move(1)">›</button>
+            <button id="in" aria-label="Acercar" onclick="zoom(2)">+</button>
+            <button
+              id="next"
+              aria-label="Lectura siguiente"
+              onclick="stepReading(1)"
+            >
+              ›
+            </button>
+          </div>
+          <div class="actions" id="pan" hidden>
+            <button id="earlier" onclick="move(-1)">Más atrás</button>
+            <button id="later" onclick="move(1)">Más adelante</button>
           </div>
           <p id="coverage"></p>
         </article>
@@ -382,7 +430,7 @@
       <nav aria-label="Principal"></nav>
     </div>
     <div id="scanner" hidden>
-      <button id="back" onclick="send('back')">
+      <button id="back" aria-label="Volver al panel" onclick="send('back')">
         <svg width="23" height="23" viewBox="0 0 24 24" aria-hidden="true">
           <path d="M20 12H4m7-7-7 7 7 7" />
         </svg>
@@ -394,6 +442,9 @@
         <p id="scanText"></p>
       </div>
       <div id="devices"></div>
+      <button id="returnPanel" hidden class="primary" onclick="send('back')">
+        Volver al panel
+      </button>
       <button id="scanAction" class="primary"></button>
       <button id="retryPermission" onclick="send('rescan')" hidden>
         Volver a intentar

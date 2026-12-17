@@ -104,7 +104,9 @@ function renderScanner(v) {
   if (linked) {
     title = v.name || "Batería conectada";
     desc =
-      "Conexión Bluetooth activa. Puedes volver al panel sin interrumpir las lecturas.";
+      v.telemetry === false
+        ? "Solo diagnóstico. El canal de lectura no está disponible. Desconecta y vuelve a intentarlo."
+        : "Bluetooth activo. Vuelve al panel para consultar las lecturas.";
     action = "Desconectar batería";
     command = "disconnect";
   } else if (pending) {
@@ -114,9 +116,19 @@ function renderScanner(v) {
     command = "disconnect";
   } else if (found) {
     title = results.length === 1 ? "Batería encontrada" : "Baterías cercanas";
-    desc = /^(Error de conexión|No se pudo)/.test(v.StatusMessage)
-      ? v.StatusMessage
-      : "Comprueba el nombre antes de conectar.";
+    desc = "Comprueba el nombre antes de conectar.";
+    if (/^(Error de conexión|No se pudo)/.test(v.StatusMessage)) {
+      title = "No se pudo conectar";
+      desc =
+        "Acércate a la batería, cierra otras aplicaciones conectadas y vuelve a intentarlo.";
+    }
+  } else if (scan.active && scan.attempt) {
+    desc =
+      "Intento " +
+      scan.attempt +
+      " de " +
+      scan.limit +
+      ". Acerca el teléfono a la batería y mantén Bluetooth activo.";
   } else if (!scan.active) {
     switch (scan.outcome) {
       case "PermissionDenied":
@@ -130,6 +142,15 @@ function renderScanner(v) {
         title = "Activa Bluetooth";
         desc =
           "Actívalo en los ajustes rápidos del teléfono y vuelve a buscar.";
+        break;
+      case "TransientFailure":
+        title = "No se pudo buscar";
+        desc = "Comprueba el Bluetooth del teléfono y vuelve a intentarlo.";
+        break;
+      case "RetryLimitReached":
+        title = "Sin resultados tras " + (scan.limit || 3) + " intentos";
+        desc =
+          "Acércate a la batería y cierra otras aplicaciones conectadas a ella.";
         break;
       case "Unsupported":
         title = "Bluetooth no disponible";
@@ -178,6 +199,7 @@ function renderScanner(v) {
         (d.remembered ? " · Guardada" : "");
     }
   }
+  $("returnPanel").hidden = !linked;
   put("scanAction", action);
   const needsPermission =
     scan.outcome === "PermissionDenied" && !linked && !pending;
@@ -219,12 +241,14 @@ function showPower() {
 }
 function calculator() {
   $("calculator").open = true;
+  $("calculator").querySelector("summary").focus();
   $("calculator").scrollIntoView();
 }
 function inspectCell(i) {
   tab(2);
   $("metric").value = "X" + i;
   resetPlot();
+  $("trendTitle").focus();
   $("trendTitle").scrollIntoView();
 }
 const units = {
@@ -236,6 +260,9 @@ const units = {
   Delta: "Diferencia máxima · mV",
 };
 for (let i = 0; i < 8; i++) units["X" + i] = "Celda " + (i + 1) + " · V";
+$("metric").innerHTML = Object.keys(units)
+  .map((k) => '<option value="' + k + '">' + units[k] + "</option>")
+  .join("");
 const selections = { 1: "P", 2: "X0" };
 function tab(i) {
   if (page === 1 || page === 2) selections[page] = $("metric").value;
@@ -249,13 +276,18 @@ function tab(i) {
   if (i === 1 || i === 2) {
     $(i === 1 ? "energyPlot" : "cellPlot").appendChild($("plot"));
     $("plot").hidden = false;
-    $("metric").innerHTML = Object.keys(units)
-      .map((k) => '<option value="' + k + '">' + units[k] + "</option>")
-      .join("");
     $("metric").value = selections[i];
     resetPlot();
   }
   if (i === 0) spark();
+  const heading =
+    i === 0
+      ? $(state.s ? "readings" : "welcome").querySelector("h1")
+      : document.querySelector("section:not([hidden]) h1");
+  if (heading && document.activeElement !== document.body) {
+    heading.tabIndex = -1;
+    heading.focus({ preventScroll: true });
+  }
   window.scrollTo(0, 0);
 }
 const age = (t) => (t ? Math.floor((Date.now() - Date.parse(t)) / 1000) : null);
@@ -288,6 +320,10 @@ function live(v) {
     historyData({ series: [], hours: [], range: 24 });
     loaded = false;
   }
+  if (v.s && !state.s) {
+    put("queryStatus", "Consultando historial…");
+    $("queryStatus").hidden = false;
+  }
   if (v.dark !== state.dark) {
     document.body.classList.toggle("night", !!v.dark);
     requestAnimationFrame(() => {
@@ -313,7 +349,8 @@ function live(v) {
       : fresh
         ? "idle"
         : "saved";
-  const connected = v.IsConnected;
+  const connected = v.IsConnected,
+    diagnostic = connected && v.telemetry === false;
   put(
     "link",
     connected
@@ -339,9 +376,11 @@ function live(v) {
   );
   put(
     "bgNote",
-    connected
-      ? "Mantiene una notificación durante esta conexión."
-      : "Disponible al conectar la batería.",
+    diagnostic
+      ? "Se necesita un canal de lectura activo."
+      : connected
+        ? "Mantiene una notificación durante esta conexión."
+        : "Disponible al conectar la batería.",
   );
   $("link").hidden = !v.s && page === 0;
   $("noEnergy").hidden = $("noCells").hidden = !!v.s;
@@ -350,19 +389,23 @@ function live(v) {
   $("readings").hidden = !v.s;
   put(
     "greeting",
-    connected
-      ? "Batería conectada"
-      : v.IsConnecting
-        ? "Conectando…"
-        : "Conecta tu batería",
+    diagnostic
+      ? "Solo diagnóstico"
+      : connected
+        ? "Batería conectada"
+        : v.IsConnecting
+          ? "Conectando…"
+          : "Conecta tu batería",
   );
   put(
     "hint",
-    connected
-      ? "Esperando la primera lectura de " + (v.name || "la batería") + "."
-      : v.IsConnecting
-        ? "Comprobando la conexión Bluetooth."
-        : "Acerca el teléfono a tu MUST LP16-24300 y activa Bluetooth. Las lecturas se guardan solo en este teléfono.",
+    diagnostic
+      ? "No hay canal de lectura. Desconecta y vuelve a intentarlo."
+      : connected
+        ? "Esperando la primera lectura de " + (v.name || "la batería") + "."
+        : v.IsConnecting
+          ? "Comprobando la conexión Bluetooth."
+          : "Acerca el teléfono a tu MUST LP16-24300 y activa Bluetooth. Las lecturas se guardan solo en este teléfono.",
   );
   $("start").hidden = false;
   put("start", connected || v.IsConnecting ? "Ver conexión" : "Buscar batería");
@@ -372,14 +415,21 @@ function live(v) {
   put(
     "empty",
     (v.IsConnecting
-      ? "Reconectando"
+      ? "Conectando"
       : connected
-        ? "Sin actualizar"
+        ? diagnostic
+          ? "Solo diagnóstico"
+          : "Sin actualizar"
         : "Sin conexión") +
       " · Última lectura " +
       (a != null && a >= 0
         ? "del " + stamp(Date.parse(s.Timestamp))
         : "sin fecha válida"),
+  );
+  $("energyAge").hidden = fresh;
+  put(
+    "energyAge",
+    $("empty").textContent + ". Solo se suman los intervalos registrados.",
   );
   gauge(s.StateOfChargePercent);
   html(
@@ -396,7 +446,7 @@ function live(v) {
   );
   put(
     "energy",
-    Number.isFinite(f.Usable) ? fmt(f.Usable, 2, " kWh útiles") : "",
+    fresh && Number.isFinite(f.Usable) ? fmt(f.Usable, 2, " kWh útiles") : "",
   );
   put("eta", charging ? "Hasta el 100 %" : "Autonomía");
   const estimate =
@@ -415,7 +465,9 @@ function live(v) {
     "confidence",
     estimate && Number.isFinite(f.Low) && Number.isFinite(f.High)
       ? fmt(f.Low, 1) + "–" + fmt(f.High, 1, " h")
-      : "Reserva " + fmt(v.Reserve, 0, " %"),
+      : !fresh
+        ? "Sin previsión"
+        : "Reserva " + fmt(v.Reserve, 0, " %"),
   );
   put(
     "assumptions",
@@ -429,7 +481,11 @@ function live(v) {
           (f.Confidence || "sin evaluar").toLowerCase() +
           ". "
         : "Sin previsión estable. ") +
-      "La carga puede ralentizarse al final.",
+      (charging
+        ? "La carga puede ralentizarse al final."
+        : discharging
+          ? "La autonomía varía con el consumo."
+          : ""),
   );
   put(
     "powerLabel",
@@ -500,6 +556,14 @@ function live(v) {
         ? "Ahora"
         : (cellFresh ? "Hace " : "Guardado · ") + since(ca),
   );
+  $("cellDetails").classList.toggle("saved", !cellFresh);
+  put(
+    "sensorAge",
+    "Sensores · " +
+      $("cellAge").textContent +
+      " · Sistema · " +
+      (fresh ? $("age").textContent : "Última lectura " + since(a)),
+  );
   html(
     "extremes",
     stat("Mínima", fmt(min, 3, " V")) +
@@ -514,6 +578,10 @@ function live(v) {
         ? '<i style="height:' + ratio(cells[i]) + '%"></i>'
         : '<i class="absent" style="height:10%"></i>',
     ).join(""),
+  );
+  // Keep keyboard focus when telemetry changes the cell values.
+  const focusedCell = Array.from($("cellList").children).indexOf(
+    document.activeElement,
   );
   html(
     "cellList",
@@ -544,6 +612,12 @@ function live(v) {
       );
     }).join(""),
   );
+  if (
+    focusedCell >= 0 &&
+    $("cellList").children[focusedCell] &&
+    document.activeElement !== $("cellList").children[focusedCell]
+  )
+    $("cellList").children[focusedCell].focus({ preventScroll: true });
   html(
     "temps",
     [
@@ -616,7 +690,13 @@ function live(v) {
       ),
   );
   for (let k of ["auto", "dark", "bg"]) $(k).checked = !!v[k];
-  $("refresh").disabled = $("bg").disabled = !v.IsConnected;
+  $("refresh").disabled = $("bg").disabled = !v.IsConnected || diagnostic;
+  put(
+    "autoNote",
+    !v.name && !connected
+      ? "Se usará la última batería que conectes."
+      : "Si se pierde la conexión, se volverá a intentar.",
+  );
   $("days").value = v.RawDays;
   let m = v.metrics || {};
   html(
@@ -643,9 +723,16 @@ function live(v) {
       line("SQLite", fmt(historySet.size / 1048576, 1, " MB")),
   );
   if (!loaded && !$("calc").contains(document.activeElement)) {
+    put("scenarioNote", "Simulación · Ajusta la carga inicial y el consumo.");
     $("reserve").value = v.Reserve;
     if (s.StateOfChargePercent != null) {
       $("level").value = s.StateOfChargePercent;
+      put(
+        "scenarioNote",
+        "Simulación · Carga inicial del " +
+          stamp(Date.parse(s.Timestamp)) +
+          ". Ajustable.",
+      );
       loaded = true;
     }
     calculate();
@@ -655,11 +742,19 @@ function calculate() {
   for (let k of ["reserve", "level", "eff"])
     $(k).previousElementSibling.value = $(k).value + " %";
   $("efficiency").hidden = $("eff").disabled = !$("ac").checked;
-  let w = +$("load").value,
-    k = +$("capacity").value;
+  const decimal = (field) => {
+    const value = $(field).value.trim();
+    return /^([0-9]+([.,][0-9]+)?|[.,][0-9]+)$/.test(value)
+      ? Number(value.replace(",", "."))
+      : NaN;
+  };
+  let w = decimal("load"),
+    k = decimal("capacity");
+  $("load").setAttribute("aria-invalid", !(w >= 1 && Number.isFinite(w)));
+  $("capacity").setAttribute("aria-invalid", !(k >= 0.1 && k <= 100));
   put(
     "result",
-    w > 0 && k > 0 && k <= 100
+    Number.isFinite(w) && w >= 1 && k >= 0.1 && k <= 100
       ? "≈ " +
           fmt(
             (10 *
@@ -670,26 +765,34 @@ function calculate() {
             1,
             " h",
           )
-      : "Revisa potencia y capacidad",
+      : !(w >= 1 && Number.isFinite(w))
+        ? "Introduce al menos 1 W."
+        : "Introduce entre 0,1 y 100 kWh.",
   );
 }
 function scenario(w) {
+  loaded = true;
   $("load").value = w;
   calculate();
 }
-$("calc").oninput = calculate;
+$("calc").oninput = (event) => {
+  if (event.target === $("level"))
+    put("scenarioNote", "Simulación · Carga inicial ajustada manualmente.");
+  loaded = true;
+  calculate();
+};
 // Canvas colors are constant for the duration of each draw.
 let palette = {};
 const color = (k) =>
   palette[k] ||
   (palette[k] = getComputedStyle(document.body).getPropertyValue("--" + k));
-const stamp = (t) =>
-  new Date(t).toLocaleString("es", {
-    day: "numeric",
-    month: "short",
-    hour: "2-digit",
-    minute: "2-digit",
-  });
+const localDate = new Intl.DateTimeFormat("es", {
+  day: "numeric",
+  month: "short",
+  hour: "2-digit",
+  minute: "2-digit",
+});
+const stamp = (t) => (Number.isFinite(t) ? localDate.format(t) : "—");
 const hour = 3600000;
 function surface(id) {
   palette = {};
@@ -701,7 +804,11 @@ function surface(id) {
   el.height = h * d;
   let ctx = el.getContext("2d");
   ctx.scale(d, d);
-  ctx.font = "11px system-ui";
+  ctx.font =
+    Math.min(
+      16,
+      Math.max(12, parseFloat(getComputedStyle(document.body).fontSize) * 0.75),
+    ) + "px system-ui";
   ctx.fillStyle = color("sub");
   return [ctx, w, h];
 }
@@ -734,6 +841,23 @@ function spark() {
     prev = { x, y, t };
   }
 }
+let requestedRange = 24;
+function requestRange(hours) {
+  requestedRange = hours;
+  $("retryHistory").hidden = true;
+  $("queryStatus").hidden = false;
+  put("queryStatus", "Consultando historial…");
+  send("range/" + hours);
+}
+function historyFailure() {
+  put(
+    "queryStatus",
+    "No se pudo actualizar el historial. Los datos anteriores se conservan.",
+  );
+  $("queryStatus").hidden = $("retryHistory").hidden = false;
+}
+$("retryHistory").onclick = () => requestRange(requestedRange);
+
 let lo = 0,
   hi = 0,
   start = 0,
@@ -771,10 +895,28 @@ function draw() {
   let data = historySet.series.filter(
     (x) => x.B >= lo && x.A <= hi && Number.isFinite(x[key]),
   );
+  $("in").disabled = !data.length || hi - lo <= (end - start) / 60 + 1;
+  $("out").disabled = hi - lo >= end - start - 1;
+  $("pan").hidden = $("out").disabled;
+  $("earlier").disabled = lo <= start;
+  $("later").disabled = hi >= end;
+
+  put(
+    "chartHint",
+    key === "P"
+      ? "Potencia media · + carga / − descarga" +
+          ($("overlay").checked ? " · Nivel de carga del 0 al 100 %" : "")
+      : units[key] + " · Hora local",
+  );
   if (!data.length) {
+    $("prev").disabled = $("next").disabled = true;
     html("tooltip", "Sin mediciones en este intervalo");
     c.textAlign = "center";
-    c.fillText("Elige otro periodo", w / 2, h / 2);
+    c.fillText(
+      $("queryStatus").hidden ? "Elige otro periodo" : "—",
+      w / 2,
+      h / 2,
+    );
     return;
   }
   let min = Math.min(...data.map((x) => (key === "P" ? x.L : x[key]))),
@@ -787,17 +929,40 @@ function draw() {
     max += 0.01;
     min -= 0.01;
   }
+  const top = 25,
+    bottom = h - 31;
   const X = (t) => 5 + ((w - 10) * (t - lo)) / (hi - lo),
-    Y = (v) => h - 29 - ((h - 55) * (v - min)) / (max - min);
+    Y = (v) => bottom - ((bottom - top) * (v - min)) / (max - min);
   const n = key[0] === "X" ? 3 : key === "P" || key === "Soc" ? 0 : 2;
   for (let v of [min, max]) {
     stroke(c, 4, Y(v), w - 3, Y(v), "line");
-    c.fillText(fmt(v, n), 5, Y(v) - 5);
+    c.fillText(fmt(v, n), 5, Y(v) - 6);
   }
-  if (key === "P") stroke(c, 0, Y(0), w, Y(0), "sub");
-  c.fillText(stamp(lo), 4, h - 5);
+  if (key === "P") {
+    stroke(c, 0, Y(0), w, Y(0), "sub");
+    if (Y(0) > top + 22 && Y(0) < bottom - 22) c.fillText("0", 5, Y(0) - 5);
+    if ($("overlay").checked) {
+      c.textAlign = "right";
+      c.fillStyle = color("mint");
+      c.fillText("100 %", w - 5, top - 6);
+      c.fillText("0 %", w - 5, bottom - 6);
+      c.textAlign = "left";
+      c.fillStyle = color("sub");
+    }
+  }
+  const shortAxis = c.measureText(stamp(lo) + stamp(hi)).width > w - 20;
+  const axis = (t) =>
+    !shortAxis
+      ? stamp(t)
+      : new Date(t).toLocaleString(
+          "es",
+          hi - lo <= 24 * hour
+            ? { hour: "2-digit", minute: "2-digit" }
+            : { day: "numeric", month: "short" },
+        );
+  c.fillText(axis(lo), 4, h - 5);
   c.textAlign = "right";
-  c.fillText(stamp(hi), w - 4, h - 5);
+  c.fillText(axis(hi), w - 4, h - 5);
   let prev, near;
   for (let r of data) {
     let t = (r.A + r.B) / 2,
@@ -811,17 +976,23 @@ function draw() {
     if (prev && r.A - prev.B <= 10000 && r.C >= r.B - r.A && prev.full)
       stroke(c, prev.x, prev.y, x, y, "blue", 1.7);
     c.fillStyle = color("blue");
-    c.fillRect(x - 0.85, y - 0.85, 1.7, 1.7);
+    c.fillRect(x - 1.25, y - 1.25, 2.5, 2.5);
     if (key === "P" && $("overlay").checked && Number.isFinite(r.Soc)) {
       c.fillStyle = color("mint");
-      c.fillRect(x - 1, h - 29 - ((h - 55) * r.Soc) / 100, 2, 2);
+      c.fillRect(x - 1, bottom - ((bottom - top) * r.Soc) / 100, 2, 2);
     }
     prev = { x, y, B: r.B, full: r.C >= r.B - r.A };
     if (!near || Math.abs(t - (cursor || hi)) < near.diff)
       near = { r, x, diff: Math.abs(t - (cursor || hi)) };
   }
   let r = near.r;
-  stroke(c, near.x, 10, near.x, h - 20, "amber");
+  $("prev").disabled = data[0] === r;
+  $("next").disabled = data[data.length - 1] === r;
+  stroke(c, near.x, top, near.x, bottom, "amber");
+  c.beginPath();
+  c.arc(near.x, Y(r[key]), 4, 0, 2 * Math.PI);
+  c.fillStyle = color("amber");
+  c.fill();
   const value = fmt(r[key], n) + " " + units[key].split(" · ")[1];
   html(
     "tooltip",
@@ -839,6 +1010,19 @@ function draw() {
           fmt(r.Soc, 1, " %")
         : ""),
   );
+}
+function stepReading(direction) {
+  const key = $("metric").value;
+  const times = historySet.series
+    .filter((r) => r.B >= lo && r.A <= hi && Number.isFinite(r[key]))
+    .map((r) => (r.A + r.B) / 2);
+  if (!times.length) return;
+  const at = cursor || hi;
+  const nearest = times.reduce((a, b) =>
+    Math.abs(a - at) <= Math.abs(b - at) ? a : b,
+  );
+  cursor = times[times.indexOf(nearest) + direction] || nearest;
+  draw();
 }
 let drag;
 $("chart").onpointerdown = (e) => {
@@ -881,6 +1065,8 @@ function historyData(data) {
   let reset =
     historySet.range !== data.range || !hi || !historySet.series.length;
   historySet = data;
+  requestedRange = data.range;
+  $("queryStatus").hidden = $("retryHistory").hidden = true;
   let { series, range, hours, total, input } = data;
   html(
     "ranges",
@@ -889,9 +1075,11 @@ function historyData(data) {
         (v, i) =>
           '<button class="' +
           (range === v ? "active" : "") +
-          '" onclick="send(\'range/' +
+          '" aria-pressed="' +
+          (range === v) +
+          '" onclick="requestRange(' +
           v +
-          "')\">" +
+          ')">' +
           ["1 h", "6 h", "24 h", "7 d", "30 d", "90 d", "Todo"][i] +
           "</button>",
       )
@@ -996,7 +1184,7 @@ function historyData(data) {
           '<button aria-label="' +
           d.toLocaleDateString("es") +
           " " +
-          kwh(o) +
+          (o == null ? "sin datos" : kwh(o)) +
           '" style="background:' +
           (o == null ? "var(--line)" : "var(--blue)") +
           ";opacity:" +
@@ -1015,7 +1203,9 @@ function historyData(data) {
           "day",
           dayKeys[i].toLocaleDateString("es") +
             " · " +
-            kwh(days[dayKeys[i].toDateString()]),
+            (days[dayKeys[i].toDateString()] == null
+              ? "Sin datos"
+              : kwh(days[dayKeys[i].toDateString()])),
         )),
   );
   if (!$("day").textContent) put("day", "Toca un día para ver su descarga.");
@@ -1023,7 +1213,9 @@ function historyData(data) {
     "peak",
     dist[peak]
       ? "Mayor descarga acumulada a las " + peak + " h."
-      : "Sin cobertura reciente.",
+      : Object.keys(days).length
+        ? "Sin descarga registrada."
+        : "Sin cobertura reciente.",
   );
   let runs = (data.flows || [])
     .map((r) => ({

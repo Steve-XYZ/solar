@@ -29,6 +29,6 @@ public partial class AppShell : NavigationPage
     private Task OpenAsync(Page page)
     {
         SetHasNavigationBar(page, true);
-        return Navigation.PushAsync(page);
+        return Navigation.PushAsync(page, animated: false);
     }
 }

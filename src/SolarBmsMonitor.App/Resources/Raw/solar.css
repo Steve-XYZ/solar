@@ -336,6 +336,7 @@ summary:after,
 }
 
 #assumptions,
+#energyAge,
 #empty,
 #risk {
   padding: 0.65rem 0.85rem;
@@ -681,7 +682,7 @@ details button {
   margin-left: 6px;
 }
 select,
-input[type="number"] {
+input[inputmode="decimal"] {
   background: var(--panel);
   padding: 8px;
   font-weight: 500;
@@ -690,7 +691,7 @@ input[type="number"] {
   border-radius: 10px;
   min-height: 44px;
 }
-input[type="number"] {
+input[inputmode="decimal"] {
   width: 34%;
 }
 #calc label {
@@ -1105,4 +1106,90 @@ input[type="range"] {
   #scanner p {
     margin: 12px auto 16px;
   }
+}
+
+.srOnly {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip: rect(0, 0, 0, 0);
+}
+#chartHint,
+#scenarioNote,
+#sensorAge,
+#autoNote,
+#bgNote {
+  display: block;
+  font-size: 0.82rem;
+  line-height: 1.4;
+}
+#autoNote,
+#bgNote {
+  margin: -4px 0 8px;
+}
+#scenarioNote {
+  margin-top: 0;
+}
+#chartHint {
+  margin: 6px 0;
+}
+#cellDetails.saved .meter i,
+body[data-flow="saved"] #bars i:not(.absent) {
+  background: var(--sub);
+}
+#cellDetails.saved #extremes b,
+#cellDetails.saved .cell {
+  color: var(--sub);
+}
+#retryHistory {
+  background: var(--soft);
+}
+#powerLabel:after {
+  content: " ›";
+  color: var(--accent);
+}
+#trendTitle:focus,
+h1:focus {
+  outline: none;
+}
+#app :focus {
+  scroll-margin-bottom: 80px;
+}
+.largeText #app :focus {
+  scroll-margin-bottom: 150px;
+}
+.largeText #calc input[inputmode="decimal"] {
+  width: 100%;
+}
+.largeText .row,
+.largeText .stats > div,
+.largeText #calc .row {
+  flex-wrap: wrap;
+}
+.largeText .controls button:nth-child(3) {
+  order: 1;
+  width: 100%;
+}
+.largeText #plot {
+  padding: 10px;
+}
+.largeText .line b {
+  margin-left: 0;
+}
+.largeText #notice {
+  bottom: 145px;
+  max-height: 50vh;
+  overflow-y: auto;
+}
+
+#returnPanel {
+  margin-bottom: 10px;
+}
+#energyAge {
+  color: var(--amber);
+}
+#pan button {
+  flex: 1 1 auto;
+  background: var(--soft);
 }
