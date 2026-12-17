@@ -1,0 +1,142 @@
+6a31e4050b12ebd186fd513c9b2e66c676b03608
+ M design-qa.md
+?? docs/qa/solar-review/
+$ dotnet test tests/SolarBmsMonitor.Tests -c Release --logger "console;verbosity=normal"
+  Determining projects to restore...
+  Restored /workspace/solar/src/SolarBmsMonitor.Core/SolarBmsMonitor.Core.csproj (in 143 ms).
+  Restored /workspace/solar/src/SolarBmsMonitor.Protocol.PaceEx/SolarBmsMonitor.Protocol.PaceEx.csproj (in 144 ms).
+  1 of 3 projects are up-to-date for restore.
+  SolarBmsMonitor.Core -> /workspace/solar/src/SolarBmsMonitor.Core/bin/Release/net10.0/SolarBmsMonitor.Core.dll
+  SolarBmsMonitor.Protocol.PaceEx -> /workspace/solar/src/SolarBmsMonitor.Protocol.PaceEx/bin/Release/net10.0/SolarBmsMonitor.Protocol.PaceEx.dll
+  SolarBmsMonitor.Tests -> /workspace/solar/tests/SolarBmsMonitor.Tests/bin/Release/net10.0/SolarBmsMonitor.Tests.dll
+Test run for /workspace/solar/tests/SolarBmsMonitor.Tests/bin/Release/net10.0/SolarBmsMonitor.Tests.dll (.NETCoreApp,Version=v10.0)
+A total of 1 test files matched the specified pattern.
+[xUnit.net 00:00:00.00] xUnit.net VSTest Adapter v3.1.4+50e68bbb8b (64-bit .NET 10.0.16)
+[xUnit.net 00:00:00.19]   Discovering: SolarBmsMonitor.Tests
+[xUnit.net 00:00:00.38]   Discovered:  SolarBmsMonitor.Tests
+[xUnit.net 00:00:00.45]   Starting:    SolarBmsMonitor.Tests
+  Passed SolarBmsMonitor.Tests.BleWorkflowPolicyTests.PermanentOrTerminalScanOutcomesAreNotRetried(outcome: RetryLimitReached) [10 ms]
+  Passed SolarBmsMonitor.Tests.LocalClockTests.HistoryAndDiagnosticsDisplayTheSameInstant(minutes: 0, expected: "12/12 02:05:06") [12 ms]
+  Passed SolarBmsMonitor.Tests.LocalClockTests.HistoryAndDiagnosticsDisplayTheSameInstant(minutes: -300, expected: "11/12 21:05:06") [< 1 ms]
+  Passed SolarBmsMonitor.Tests.LocalClockTests.HistoryAndDiagnosticsDisplayTheSameInstant(minutes: 330, expected: "12/12 07:35:06") [< 1 ms]
+  Passed SolarBmsMonitor.Tests.BleWorkflowPolicyTests.PermanentOrTerminalScanOutcomesAreNotRetried(outcome: DeviceFound) [4 ms]
+  Passed SolarBmsMonitor.Tests.BleWorkflowPolicyTests.PermanentOrTerminalScanOutcomesAreNotRetried(outcome: Unsupported) [< 1 ms]
+  Passed SolarBmsMonitor.Tests.BleWorkflowPolicyTests.PermanentOrTerminalScanOutcomesAreNotRetried(outcome: Canceled) [< 1 ms]
+  Passed SolarBmsMonitor.Tests.BleWorkflowPolicyTests.PermanentOrTerminalScanOutcomesAreNotRetried(outcome: PermissionDenied) [< 1 ms]
+  Passed SolarBmsMonitor.Tests.BleWorkflowPolicyTests.PermanentOrTerminalScanOutcomesAreNotRetried(outcome: BluetoothDisabled) [< 1 ms]
+  Passed SolarBmsMonitor.Tests.BleWorkflowPolicyTests.RetryableScanOutcomesUseBoundedBackoff(outcome: TransientFailure) [7 ms]
+  Passed SolarBmsMonitor.Tests.BleWorkflowPolicyTests.RetryableScanOutcomesUseBoundedBackoff(outcome: NoDeviceFound) [4 ms]
+  Passed SolarBmsMonitor.Tests.BleWorkflowPolicyTests.InitialCleanupDuringConnectionDoesNotEndAConnectedSession [< 1 ms]
+  Passed SolarBmsMonitor.Tests.BleWorkflowPolicyTests.ConnectionErrorEndsAnEstablishedConnectionExactlyOnce [< 1 ms]
+  Passed SolarBmsMonitor.Tests.BleWorkflowPolicyTests.IntentionalDisconnectPreservesConnectedStateAndEndsExactlyOnce [< 1 ms]
+  Passed SolarBmsMonitor.Tests.BatteryHealthTests.FallsBackToCapacityWhenStateOfHealthIsNotUsable(stateOfHealthPercent: null) [18 ms]
+  Passed SolarBmsMonitor.Tests.BatteryHealthTests.FallsBackToCapacityWhenStateOfHealthIsNotUsable(stateOfHealthPercent: NaN) [< 1 ms]
+  Passed SolarBmsMonitor.Tests.BatteryHealthTests.FallsBackToCapacityWhenStateOfHealthIsNotUsable(stateOfHealthPercent: 0) [< 1 ms]
+  Passed SolarBmsMonitor.Tests.BatteryHealthTests.FallsBackToCapacityWhenStateOfHealthIsNotUsable(stateOfHealthPercent: 101) [< 1 ms]
+  Passed SolarBmsMonitor.Tests.BatteryHealthTests.DropsImplausibleCapacityAndCycles [1 ms]
+  Passed SolarBmsMonitor.Tests.ChartDataProcessingTests.CreateCellBalanceData_WithNoCellVoltages_ReturnsEmpty [12 ms]
+  Passed SolarBmsMonitor.Tests.ChartDataProcessingTests.FormatTimestamp_ConvertsToLocalTime [< 1 ms]
+  Passed SolarBmsMonitor.Tests.BatteryHealthTests.UsesStateOfHealthWhenPlausible [27 ms]
+  Passed SolarBmsMonitor.Tests.ChartDataProcessingTests.CreateSeries_WithValidSnapshots_ReturnsSeries [26 ms]
+  Passed SolarBmsMonitor.Tests.ChartDataProcessingTests.CreateCellBalanceData_WithEmptySnapshot_ReturnsEmpty [< 1 ms]
+  Passed SolarBmsMonitor.Tests.ChartDataProcessingTests.CreateCellBalanceData_WithUnbalancedCells_MarksExtremes [16 ms]
+  Passed SolarBmsMonitor.Tests.ChartDataProcessingTests.CreateSeries_WithEmptySnapshots_ReturnsNull [< 1 ms]
+  Passed SolarBmsMonitor.Tests.ChartDataProcessingTests.CalculateLabelInterval_WithManyPoints_ReturnsLargerInterval [< 1 ms]
+  Passed SolarBmsMonitor.Tests.ReplayTests.DeterministicDay [25 ms]
+  Passed SolarBmsMonitor.Tests.ChartDataProcessingTests.CreateSeries_WithManyPoints_LabelsOnlyEveryInterval [13 ms]
+  Passed SolarBmsMonitor.Tests.ChartDataProcessingTests.CalculateLabelInterval_WithFewPoints_ReturnsOne [< 1 ms]
+  Passed SolarBmsMonitor.Tests.ChartDataProcessingTests.CreateCellBalanceData_WithBalancedButMeasurableSpread_StillMarksExtremes [7 ms]
+  Passed SolarBmsMonitor.Tests.ChartDataProcessingTests.CreateCellBalanceData_WithBalancedCells_NoExtremesMarked [2 ms]
+  Passed SolarBmsMonitor.Tests.ChartDataProcessingTests.CreateSeries_WithNullValues_FiltersThemOut [< 1 ms]
+  Passed SolarBmsMonitor.Tests.ChartDataProcessingTests.CreateCellBalanceData_WithUnknownDelta_StillMarksExtremes [1 ms]
+  Passed SolarBmsMonitor.Tests.ChartDataProcessingTests.FormatTimestamp_WithLongSeries_DropsTheSeconds [< 1 ms]
+  Passed SolarBmsMonitor.Tests.BatteryCalculationsTests.DetectsChargeStateWithDeadband(currentAmps: -0.20000000000000001, expected: Idle) [8 ms]
+  Passed SolarBmsMonitor.Tests.BatteryCalculationsTests.DetectsChargeStateWithDeadband(currentAmps: -1, expected: Discharging) [< 1 ms]
+  Passed SolarBmsMonitor.Tests.BatteryCalculationsTests.DetectsChargeStateWithDeadband(currentAmps: 1, expected: Charging) [< 1 ms]
+  Passed SolarBmsMonitor.Tests.BatteryCalculationsTests.DetectsChargeStateWithDeadband(currentAmps: 0.20000000000000001, expected: Idle) [< 1 ms]
+  Passed SolarBmsMonitor.Tests.BatteryCalculationsTests.PrefersReportedRemainingCapacity [54 ms]
+  Passed SolarBmsMonitor.Tests.BatteryCalculationsTests.CalculatesPowerEnergyAndCellDelta [9 ms]
+  Passed SolarBmsMonitor.Tests.BatteryCalculationsTests.SeparatesStableFromApproximateEstimates [6 ms]
+  Passed SolarBmsMonitor.Tests.BatteryCalculationsTests.FallsBackToSoc [3 ms]
+  Passed SolarBmsMonitor.Tests.BatteryCalculationsTests.DoesNotEstimateRuntimeWithInsufficientOrUnstableSamples [< 1 ms]
+  Passed SolarBmsMonitor.Tests.BatteryCalculationsTests.IntegratesIncomingEnergyAndRejectsInvalidGaps [8 ms]
+  Passed SolarBmsMonitor.Tests.ArchiveTests.Timing [16 ms]
+  Passed SolarBmsMonitor.Tests.CellBalanceTests.ClassifiesSpreadAtThresholds(deltaMillivolts: 50, expected: Acceptable) [< 1 ms]
+  Passed SolarBmsMonitor.Tests.CellBalanceTests.ClassifiesSpreadAtThresholds(deltaMillivolts: 0, expected: Balanced) [< 1 ms]
+  Passed SolarBmsMonitor.Tests.CellBalanceTests.ClassifiesSpreadAtThresholds(deltaMillivolts: 51, expected: Review) [< 1 ms]
+  Passed SolarBmsMonitor.Tests.CellBalanceTests.ClassifiesSpreadAtThresholds(deltaMillivolts: 20, expected: Balanced) [< 1 ms]
+  Passed SolarBmsMonitor.Tests.CellBalanceTests.ClassifiesSpreadAtThresholds(deltaMillivolts: 21, expected: Acceptable) [< 1 ms]
+  Passed SolarBmsMonitor.Tests.CellBalanceTests.ReportsUnknownWithoutUsableCellData(deltaMillivolts: NaN) [5 ms]
+  Passed SolarBmsMonitor.Tests.CellBalanceTests.ReportsUnknownWithoutUsableCellData(deltaMillivolts: null) [< 1 ms]
+  Passed SolarBmsMonitor.Tests.CellBalanceTests.ReportsUnknownWithoutUsableCellData(deltaMillivolts: -1) [< 1 ms]
+  Passed SolarBmsMonitor.Tests.EdgeTests.ChargeAndDischargeForecastsUseDifferentTargets [5 ms]
+  Passed SolarBmsMonitor.Tests.EdgeTests.MissingThermistorDoesNotShiftMosfetOrAmbient [25 ms]
+  Passed SolarBmsMonitor.Tests.EdgeTests.SlowRequestsDoNotAccumulate [< 1 ms]
+  Passed SolarBmsMonitor.Tests.EdgeTests.CancellationAndOfflineRestore [226 ms]
+  Passed SolarBmsMonitor.Tests.ConnectionLifecycleTests.DiagnosticsJsonDuringSetupKeepsSystemAndCellReadingsRefreshing [696 ms]
+  Passed SolarBmsMonitor.Tests.ConnectionLifecycleTests.ManualCancelDuringInsertDoesNotLeakASessionOrRestartPolling [8 ms]
+  Passed SolarBmsMonitor.Tests.PaceExProtocolTests.AssemblesMultipleFramesFromOneNotification [6 ms]
+  Passed SolarBmsMonitor.Tests.PaceExProtocolTests.ParsesSignedSystemTelemetryAndScales [1 ms]
+  Passed SolarBmsMonitor.Tests.ConnectionLifecycleTests.UnavailableScanDoesNotStartPolling(availability: Ready, expected: NoDeviceFound) [9 ms]
+  Passed SolarBmsMonitor.Tests.PaceExProtocolTests.RejectsOutOfRangeSystemValue [7 ms]
+  Passed SolarBmsMonitor.Tests.PaceExProtocolTests.PassiveDecoders [7 ms]
+  Passed SolarBmsMonitor.Tests.PaceExProtocolTests.RejectsTruncatedPacket [< 1 ms]
+  Passed SolarBmsMonitor.Tests.PaceExProtocolTests.ParsesEightCellLayoutExpectedForTargetBattery [24 ms]
+  Passed SolarBmsMonitor.Tests.ConnectionLifecycleTests.UnavailableScanDoesNotStartPolling(availability: Unsupported, expected: Unsupported) [75 ms]
+  Passed SolarBmsMonitor.Tests.ConnectionLifecycleTests.UnavailableScanDoesNotStartPolling(availability: Disabled, expected: BluetoothDisabled) [< 1 ms]
+  Passed SolarBmsMonitor.Tests.ConnectionLifecycleTests.LinkLossDuringSessionStartClosesTheSessionWithoutPublishingSuccess [16 ms]
+  Passed SolarBmsMonitor.Tests.PaceExProtocolTests.ReadOnlyCommandsMatchReferenceFrames [28 ms]
+  Passed SolarBmsMonitor.Tests.PaceExProtocolTests.AssemblesFragmentedFrame [< 1 ms]
+  Passed SolarBmsMonitor.Tests.PaceExProtocolTests.ParsesInterleavedCellsAndTemperatures [< 1 ms]
+  Passed SolarBmsMonitor.Tests.PaceExProtocolTests.ParsesValidCrcAndRejectsInvalidCrc [< 1 ms]
+  Passed SolarBmsMonitor.Tests.ConnectionLifecycleTests.HistoryFailureDoesNotPreventLiveMonitoring [21 ms]
+  Passed SolarBmsMonitor.Tests.PaceExProtocolTests.DropsIncompleteDataAfterTimeout [29 ms]
+  Passed SolarBmsMonitor.Tests.PaceExProtocolTests.CapacitiesAndThermalExtremes [< 1 ms]
+  Passed SolarBmsMonitor.Tests.ConnectionLifecycleTests.RetryAfterPermissionDenialCanDiscoverAndStartReading [30 ms]
+  Passed SolarBmsMonitor.Tests.ConnectionLifecycleTests.ExportDuringSetupCannotLeaveConnectedWithoutPolling [5 ms]
+  Passed SolarBmsMonitor.Tests.ConnectionLifecycleTests.ResumeWithAutoReconnectRestartsPollingAfterSuspension [18 ms]
+  Passed SolarBmsMonitor.Tests.ConnectionLifecycleTests.DiagnosticProfileCannotStartPolling [2 ms]
+  Passed SolarBmsMonitor.Tests.ReplayTests.LegacyMigrationAndRangeBenchmark [902 ms]
+[xUnit.net 00:00:03.34]   Finished:    SolarBmsMonitor.Tests
+  Passed SolarBmsMonitor.Tests.ArchiveTests.BatchesAndRecovers [2 s]
+  Passed SolarBmsMonitor.Tests.ArchiveTests.ForecastUsesReserve [1 ms]
+  Passed SolarBmsMonitor.Tests.ArchiveTests.BackgroundRequiresBothServiceAndConnection [< 1 ms]
+  Passed SolarBmsMonitor.Tests.ArchiveTests.Energy [4 ms]
+  Passed SolarBmsMonitor.Tests.ArchiveTests.ReconnectsStopUntilStable [8 ms]
+
+Test Run Successful.
+Total tests: 87
+     Passed: 87
+ Total time: 4.1864 Seconds
+VSTEST_ARTIFACTS_DIRECTORY environment variable was not found, falling back to a user-private temporary directory. This is most likely caused by an outdated Microsoft.NET.Test.Sdk package reference in the test project.
+$ python3 tests/test_update.py
+...
+----------------------------------------------------------------------
+Ran 3 tests in 0.001s
+
+OK
+$ python3 tests/replay.py
+Light name, signal, connect 15.3 6.1 6.2
+Dark name, signal, connect 15.0 7.8 9.4
+Populated replay, 446 intervals, 40 iterations
+live(state) {'medianMs': 0, 'p95Ms': 1}
+tab(1);tab(2);tab(3);tab(0) {'medianMs': 18, 'p95Ms': 31}
+$ dotnet build src/SolarBmsMonitor.App -r android-x64 -p:EmbedAssembliesIntoApk=true -p:AndroidSdkDirectory=$ANDROID_HOME -p:JavaSdkDirectory=$JAVA_HOME -p:AndroidPackageFormats=apk
+  Determining projects to restore...
+  Restored /workspace/solar/src/SolarBmsMonitor.Core/SolarBmsMonitor.Core.csproj (in 159 ms).
+  Restored /workspace/solar/src/SolarBmsMonitor.Protocol.PaceEx/SolarBmsMonitor.Protocol.PaceEx.csproj (in 169 ms).
+  1 of 3 projects are up-to-date for restore.
+  SolarBmsMonitor.Core -> /workspace/solar/src/SolarBmsMonitor.Core/bin/Debug/net10.0/SolarBmsMonitor.Core.dll
+  SolarBmsMonitor.Protocol.PaceEx -> /workspace/solar/src/SolarBmsMonitor.Protocol.PaceEx/bin/Debug/net10.0/SolarBmsMonitor.Protocol.PaceEx.dll
+  SolarBmsMonitor.App -> /workspace/solar/src/SolarBmsMonitor.App/bin/Debug/net10.0-android/android-x64/SolarBmsMonitor.App.dll
+  SolarBmsMonitor.Core -> /workspace/solar/src/SolarBmsMonitor.Core/bin/Debug/net10.0/SolarBmsMonitor.Core.dll
+  SolarBmsMonitor.Protocol.PaceEx -> /workspace/solar/src/SolarBmsMonitor.Protocol.PaceEx/bin/Debug/net10.0/SolarBmsMonitor.Protocol.PaceEx.dll
+
+Build succeeded.
+    0 Warning(s)
+    0 Error(s)
+
+Time Elapsed 00:00:45.49
+$ dotnet format --verify-no-changes --no-restore
+$ git diff --check ef48581c95cd5519100f7e72b18df0cff81da4c8 HEAD
+All commands completed.
