@@ -76,7 +76,7 @@
                                     <Label
                                         FontFamily="OpenSansSemibold"
                                         FontSize="15"
-                                        Text="{Binding PackVoltageVolts, TargetNullValue=—, StringFormat='{0:F2} V'}"
+                                        Text="{Binding PackVoltageVolts, Converter={StaticResource SpanishNumber}, ConverterParameter='0.00 V'}"
                                         TextColor="{AppThemeBinding Light={StaticResource Navy}, Dark=#F1F7FF}" />
                                 </VerticalStackLayout>
 
@@ -85,7 +85,7 @@
                                     <Label
                                         FontFamily="OpenSansSemibold"
                                         FontSize="15"
-                                        Text="{Binding CurrentAmps, TargetNullValue=—, StringFormat='{0:F2} A'}"
+                                        Text="{Binding CurrentAmps, Converter={StaticResource SpanishNumber}, ConverterParameter='0.00 A'}"
                                         TextColor="{AppThemeBinding Light={StaticResource Navy}, Dark=#F1F7FF}" />
                                 </VerticalStackLayout>
 
@@ -99,7 +99,7 @@
                                 </VerticalStackLayout>
 
                                 <VerticalStackLayout Grid.Row="1" Grid.Column="1" Spacing="1">
-                                    <Label Style="{StaticResource StatLabel}" Text="DIFERENCIA" />
+                                    <Label Style="{StaticResource StatLabel}" Text="DIF. CELDAS" />
                                     <Label
                                         FontFamily="OpenSansSemibold"
                                         FontSize="15"

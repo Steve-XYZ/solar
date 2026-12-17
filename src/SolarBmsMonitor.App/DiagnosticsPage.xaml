@@ -32,7 +32,7 @@
                 <Label Style="{StaticResource SectionTitle}" SemanticProperties.HeadingLevel="Level2" Text="Perfil GATT" />
                 <VerticalStackLayout BindableLayout.ItemsSource="{Binding GattProfile.Services}" Spacing="8">
                     <BindableLayout.EmptyView>
-                        <Label Style="{StaticResource BodyText}" Text="Conecta la batería para ver los servicios Bluetooth." />
+                        <Label Style="{StaticResource BodyText}" Text="{Binding EmptyGattText}" />
                     </BindableLayout.EmptyView>
                     <BindableLayout.ItemTemplate>
                         <DataTemplate>

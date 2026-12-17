@@ -42,6 +42,11 @@ public sealed class ConnectionLifecycleTests : IBatteryRepository, IExportServic
         await using var transport = new AndroidBleMonitorService { Availability = availability };
         using var model = new MonitorViewModel(transport, this, this);
         Assert.Equal(expected, await model.ScanAsync());
+        if (availability == BleAvailability.Unsupported)
+        {
+            Assert.Contains("no admite Bluetooth", model.StatusMessage);
+            Assert.Contains("teléfono compatible", model.EmptyGattText);
+        }
         Assert.False(model.IsScanning);
         Assert.False(model.IsConnected);
         Assert.False(transport.FirstPoll.Task.IsCompleted);

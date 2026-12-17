@@ -1,4 +1,5 @@
 using System.Collections.ObjectModel;
+using System.Globalization;
 using System.Text.Json;
 using System.Windows.Input;
 using Microsoft.Maui.ApplicationModel.DataTransfer;
@@ -499,12 +500,17 @@ public sealed class MonitorViewModel : ObservableObject, IDisposable
             ? $"{stateOfHealth:F0} %"
             : "sin dato del BMS";
 
+    public string EmptyGattText =>
+        _bleService.Availability == BleAvailability.Unsupported
+            ? "Para ver los servicios necesitas un teléfono compatible con Bluetooth de bajo consumo."
+            : "Conecta la batería para ver los servicios Bluetooth.";
+
     public string CapacityText =>
         Snapshot switch
         {
             { RemainingCapacityAh: { } remaining, DesignedCapacityAh: { } designed } =>
-                $"{remaining:F1} de {designed:F0} Ah",
-            { RemainingCapacityAh: { } remaining } => $"{remaining:F1} Ah",
+                string.Create(CultureInfo.GetCultureInfo("es-ES"), $"{remaining:F1} de {designed:F0} Ah"),
+            { RemainingCapacityAh: { } remaining } => string.Create(CultureInfo.GetCultureInfo("es-ES"), $"{remaining:F1} Ah"),
             _ => "sin datos",
         };
 
@@ -571,13 +577,13 @@ public sealed class MonitorViewModel : ObservableObject, IDisposable
             StatusMessage = "Buscando baterías PC-* cercanas…";
             if (_bleService.Availability == BleAvailability.Unsupported)
             {
-                StatusMessage = "Este dispositivo no soporta Bluetooth Low Energy.";
+                StatusMessage = "Este dispositivo no admite Bluetooth de bajo consumo.";
                 return SetScanOutcome(BleScanOutcome.Unsupported);
             }
 
             if (_bleService.Availability == BleAvailability.Disabled)
             {
-                StatusMessage = "Bluetooth está desactivado; actívelo para buscar la batería.";
+                StatusMessage = "Bluetooth está desactivado. Actívalo para buscar la batería.";
                 return SetScanOutcome(BleScanOutcome.BluetoothDisabled);
             }
 
