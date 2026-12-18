@@ -94,6 +94,17 @@ public sealed class MonitorViewModel : ObservableObject, IDisposable
         }
     }
 
+    public Task ReloadAfterRestoreAsync()
+    {
+        ResetLiveSessionMetrics();
+        History.Clear();
+        HistoricalLoad = null;
+        SelectedDevice = null;
+        GattProfile = null;
+        StatusMessage = "Copia restaurada. Sin conexión.";
+        return LoadCacheAsync();
+    }
+
     public async Task LoadCacheAsync()
     {
         await _repository.InitializeAsync(default);
@@ -568,13 +579,14 @@ public sealed class MonitorViewModel : ObservableObject, IDisposable
 
     public async Task<BleScanOutcome> ScanAsync(CancellationToken cancellationToken = default)
     {
+        const string searching = "Buscando baterías PC-* cercanas…";
         var operation = BeginOperation(cancellationToken);
         IsScanning = true;
         try
         {
             LastScanOutcome = null;
             Devices.Clear();
-            StatusMessage = "Buscando baterías PC-* cercanas…";
+            StatusMessage = searching;
             if (_bleService.Availability == BleAvailability.Unsupported)
             {
                 StatusMessage = "Este dispositivo no admite Bluetooth de bajo consumo.";
@@ -604,7 +616,8 @@ public sealed class MonitorViewModel : ObservableObject, IDisposable
         }
         catch (OperationCanceledException) when (operation.IsCancellationRequested)
         {
-            // Connecting or closing the app normally cancels an in-progress scan.
+            if (StatusMessage == searching)
+                StatusMessage = "Búsqueda cancelada.";
             return SetScanOutcome(BleScanOutcome.Canceled);
         }
         catch (NotSupportedException exception)

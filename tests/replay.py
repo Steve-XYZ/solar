@@ -58,6 +58,13 @@ with sync_playwright() as pw:
         assert p.evaluate(
             "document.getElementById('start').getBoundingClientRect().bottom <= document.querySelector('nav').getBoundingClientRect().top"
         )
+    if not baseline:
+        for size in (24, 32):
+            p.evaluate("size => {document.documentElement.style.fontSize = size + 'px'; fitText()}", size)
+            assert p.evaluate(
+                "document.getElementById('start').getBoundingClientRect().bottom <= document.querySelector('nav').getBoundingClientRect().top"
+            )
+        p.evaluate("document.documentElement.style.fontSize = ''; fitText()")
     p.set_viewport_size(dict(width=390, height=844))
     p.evaluate("window.actions=[]")
     p.locator("#start").click()
@@ -194,6 +201,12 @@ with sync_playwright() as pw:
             RemainingCapacityAh=234,
         ),
     )
+    if not baseline:
+        saved = dict(v["s"], IsStale=True, Timestamp="2026-12-12T16:00:00Z")
+        p.evaluate("live", dict(s=saved, Reserve=10))
+        assert "Guardad" in p.locator("#cellAge").text_content()
+        p.evaluate("live", dict(s=dict(saved, CellVoltages=[]), Reserve=10))
+        assert p.locator("#cellAge").text_content() == "Sin lectura"
     p.evaluate(
         "v=>{for(let i=0;i<90;i++){v.s.CellsAt=v.s.Timestamp=new Date(Date.now()-(89-i)*1000).toISOString();v.s.PowerWatts=-621+90*Math.sin((i-89)*.25)+Math.sin((i-89)*.8)*52;live(v)}}",
         v,

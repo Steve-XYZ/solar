@@ -1095,6 +1095,22 @@ input[type="range"] {
   outline: none;
 }
 @media (max-height: 720px) {
+  .largeText #welcome {
+    display: flex;
+    flex-direction: column;
+  }
+  .largeText #welcome .illustration {
+    display: none;
+  }
+  .largeText #greeting {
+    font-size: 1.25rem;
+  }
+  .largeText #hint {
+    order: 1;
+  }
+  .largeText #start {
+    margin-top: 16px;
+  }
   #welcome {
     padding-top: 0;
   }
