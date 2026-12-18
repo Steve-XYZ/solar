@@ -16,6 +16,51 @@ public sealed class ConnectionLifecycleTests : IBatteryRepository, IExportServic
     public ConnectionLifecycleTests() => Preferences.Set("auto", false);
 
     [Fact]
+    public async Task RestoredCacheReplacesPreviousHistoryEvenWhenBackupIsEmpty()
+    {
+        var path = Path.GetTempFileName();
+        using var store = new SqliteBatteryRepository(path);
+        await store.InitializeAsync(default);
+        await store.BackupAsync(path + ".empty");
+        await using var transport = new AndroidBleMonitorService();
+        using var model = new MonitorViewModel(transport, store, this);
+        var now = DateTimeOffset.UtcNow;
+        Preferences.Set("device", "");
+        await store.BeginSessionAsync(Device.DeviceId, now, default);
+        var reading = new BatterySnapshot(now, Device.DeviceId, 78, 99, 26, -10, -260, 234,
+            null, 300, 5, [3.3], [24], 0, ChargeState.Discharging, [], DataQuality.Valid, false);
+        await store.SaveSnapshotIfSignificantAsync(reading, default);
+        await store.EndSessionAsync(Device.DeviceId, now, "fin", default);
+        await model.LoadCacheAsync();
+        Assert.Single(model.History);
+        model.SelectedDevice = Device;
+        model.HistoricalLoad = 50;
+
+        await store.RestoreAsync(path + ".empty", path + ".previous");
+        await model.ReloadAfterRestoreAsync();
+        Assert.Empty(model.History);
+        Assert.Null(model.Snapshot);
+        Assert.Null(model.SelectedDevice);
+        Assert.Null(model.HistoricalLoad);
+
+        await store.RestoreAsync(path + ".previous", path + ".recovery");
+        await model.ReloadAfterRestoreAsync();
+        Assert.True(model.Snapshot?.IsStale);
+        Assert.Equal(78, Assert.Single(model.History).StateOfChargePercent);
+        Assert.False(transport.FirstPoll.Task.IsCompleted);
+    }
+
+    [Fact]
+    public async Task CanceledScanStopsAdvertisingAnActiveSearch()
+    {
+        await using var transport = new AndroidBleMonitorService();
+        using var model = new MonitorViewModel(transport, this, this);
+        Assert.Equal(BleScanOutcome.Canceled, await model.ScanAsync(new CancellationToken(true)));
+        Assert.False(model.IsScanning);
+        Assert.Equal("Búsqueda cancelada.", model.StatusMessage);
+    }
+
+    [Fact]
     public async Task RetryAfterPermissionDenialCanDiscoverAndStartReading()
     {
         await using var transport = new AndroidBleMonitorService { PermissionGranted = false, Discovery = Device };

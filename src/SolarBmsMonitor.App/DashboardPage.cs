@@ -50,9 +50,11 @@ public sealed class DashboardPage : ContentPage
             );
             var scale = DeviceDisplay.MainDisplayInfo.Density;
             int x = insets?.Left ?? 0, y = insets?.Top ?? 0;
+            // The native navigation bar can retain the status inset after popping a page.
+            var consumedTop = Math.Max(0, root.Height - viewport.Height * scale);
             var bounds = new Rect(
                 x / scale,
-                y / scale,
+                Math.Max(0, y - consumedTop) / scale,
                 (root.Width - x - (insets?.Right ?? 0)) / scale,
                 (root.Height - y - (insets?.Bottom ?? 0)) / scale
             );
@@ -508,12 +510,21 @@ public sealed class DashboardPage : ContentPage
                     );
                     Preferences.Remove("device");
                     Preferences.Remove("name");
-                    await DisplayAlertAsync(
-                        "Copia restaurada",
-                        "Vuelve a abrir Solar Master.",
-                        "Cerrar"
-                    );
-                    Application.Current?.Quit();
+                    generation++;
+                    device = null;
+                    cacheMs = null;
+                    range = 24;
+                    ready = false;
+                    try
+                    {
+                        await vm.ReloadAfterRestoreAsync();
+                    }
+                    finally
+                    {
+                        browser.Source = new HtmlWebViewSource { Html = ((HtmlWebViewSource)browser.Source).Html };
+                        ready = true;
+                    }
+                    await DisplayAlertAsync("Copia restaurada", "Historial local actualizado.", "Aceptar");
                     break;
             }
             await RenderAsync();

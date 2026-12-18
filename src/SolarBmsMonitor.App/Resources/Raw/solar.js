@@ -554,7 +554,7 @@ function live(v) {
   put(
     "cellAge",
     ca == null
-      ? "Sin lectura"
+      ? valid.length ? "Guardado · sin hora" : "Sin lectura"
       : cellFresh && ca === 0
         ? "Ahora"
         : (cellFresh ? "Hace " : "Guardado · ") + since(ca),
