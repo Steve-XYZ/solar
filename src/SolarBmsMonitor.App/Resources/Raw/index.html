@@ -1,0 +1,407 @@
+<!doctype html>
+<html lang="es">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width,initial-scale=1" />
+    <meta
+      http-equiv="Content-Security-Policy"
+      content="default-src 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline'"
+    />
+    <style>
+      /*css*/
+    </style>
+  </head>
+  <body>
+    <svg width="0" height="0" style="position: absolute" aria-hidden="true">
+      <defs>
+        <symbol id="battery" viewBox="0 0 330 218">
+          <g fill="none" stroke="var(--line)" stroke-width="1.3">
+            <ellipse
+              cx="165"
+              cy="151"
+              rx="164"
+              ry="62"
+              stroke-dasharray="3 6"
+            />
+            <ellipse cx="165" cy="151" rx="136" ry="50" />
+            <ellipse cx="165" cy="151" rx="111" ry="39" />
+          </g>
+          <ellipse cx="165" cy="155" rx="87" ry="25" fill="var(--shade)" />
+          <g stroke-linejoin="round" stroke-linecap="round">
+            <path
+              fill="#203b50"
+              d="M86 63l112 15 44-27v88q0 6-6 10l-35 24q-4 3-10 2L92 155q-6-1-6-7z"
+            />
+            <path fill="#385568" d="M86 63l111 15v97L92 155q-6-1-6-7z" />
+            <path fill="#8aa6b3" d="M86 63l41-23 115 11-45 27z" />
+            <path fill="#527184" stroke="#aec5cc" d="M86 63l111 15 45-27" />
+            <path d="M93 85l96 14v65l-96-18z" fill="#102739" />
+            <path fill="#274255" d="M96 89l90 13v57l-90-16z" />
+            <path fill="#5de1bc" d="M144 101l-16 22 11 2-3 17 17-23-11-2z" />
+            <path
+              d="M207 105l25-16m-25 22 25-16m-25 22 25-16m-25 22 25-16m-25 22 25-16"
+              stroke="#112938"
+              stroke-width="3"
+            />
+            <path d="M103 76l15 2" stroke="#6ce9ca" stroke-width="4" />
+            <path d="M105 55v-8l22 2v8z" fill="#d87139" />
+            <path d="M105 47l10-6 22 2-10 6z" fill="#ffb055" />
+            <path d="M171 62v-8l20 2v9z" fill="#182c3d" />
+            <path d="M171 54l11-6 20 2-11 6z" fill="#41586c" />
+            <circle cx="236" cy="53" r="29" fill="var(--bg)" />
+            <circle cx="236" cy="53" r="24" fill="var(--blue)" />
+            <path
+              d="M228 45l16 16-8 6V39l8 6-16 16"
+              stroke="var(--on)"
+              stroke-width="2.5"
+              fill="none"
+            />
+          </g>
+        </symbol>
+      </defs>
+    </svg>
+    <div role="alert" id="notice" hidden></div>
+    <div id="app">
+      <header>
+        <strong
+          ><svg width="32" height="32" viewBox="0 0 32 32" aria-hidden="true">
+            <g stroke="var(--sun)" stroke-linecap="round" stroke-width="2.7">
+              <path d="M16 2v4M6 6l3 3M2 15h4M26 6l-3 3M26 15h4" />
+              <path fill="var(--sun)" d="M10 16a6 6 0 0 1 12 0Z" />
+            </g>
+            <path
+              d="M3 21h26M8 26h16"
+              fill="none"
+              stroke="currentColor"
+              stroke-width="3"
+              stroke-linecap="round"
+            /></svg
+          >Solar Master</strong
+        >
+        <button hidden id="link" onclick="connection()">Iniciando…</button>
+      </header>
+      <main>
+        <section id="home">
+          <div id="welcome">
+            <svg class="illustration" aria-hidden="true">
+              <use href="#battery" />
+            </svg>
+            <h1 id="greeting">Solar Master</h1>
+            <p id="hint">Buscando lecturas guardadas…</p>
+            <button id="start" class="primary" onclick="connection()" hidden>
+              Buscar batería
+            </button>
+          </div>
+          <div id="readings" hidden>
+            <div class="row title">
+              <h1>Resumen</h1>
+              <small id="age"></small>
+            </div>
+            <p id="empty" hidden></p>
+            <p id="risk" role="status" hidden></p>
+            <div class="dial">
+              <svg viewBox="0 0 300 216" aria-hidden="true">
+                <g id="ticks"></g>
+                <path
+                  class="inner"
+                  d="M70.33 196.86A98 98 0 1 1 229.67 196.86"
+                />
+                <circle id="needle" cx="150" cy="140" r="4" />
+              </svg>
+              <div class="center">
+                <span id="flow"></span><strong id="soc">—</strong
+                ><span id="energy"></span>
+              </div>
+            </div>
+            <div class="live">
+              <button onclick="showPower()" class="power">
+                <small id="powerLabel">Potencia</small><b id="power">—</b
+                ><canvas
+                  id="spark"
+                  aria-label="Potencia en los últimos 90 segundos"
+                ></canvas>
+              </button>
+              <button onclick="explain()" aria-expanded="false" id="estimate">
+                <small id="eta">Autonomía</small><b id="duration">—</b
+                ><span id="confidence"></span>
+              </button>
+            </div>
+            <p id="assumptions" hidden></p>
+            <div id="vitals" class="stats"></div>
+            <button class="wide" onclick="tab(2)">
+              <div class="row">
+                <h2>Celdas</h2>
+                <span id="spread"></span>
+              </div>
+              <div id="bars"></div>
+            </button>
+            <div id="electric" class="stats"></div>
+            <div class="today stats"></div>
+          </div>
+        </section>
+        <section hidden>
+          <div class="row title">
+            <h1>Energía</h1>
+            <button class="shortcut" onclick="calculator()">Calculadora</button>
+          </div>
+          <p id="noEnergy" hidden>
+            Cuando conectes la batería, aquí verás cuánta energía entra y sale.
+            Ya puedes probar la calculadora.
+          </p>
+          <div id="analytics">
+            <div class="stats today"></div>
+            <div id="energyPlot"></div>
+            <details>
+              <summary>Comparar periodos</summary>
+              <div id="summary"></div>
+            </details>
+            <details>
+              <summary>Descarga por hora y día</summary>
+              <p>
+                Descarga acumulada por hora local en las últimas 12 semanas.
+              </p>
+              <div id="distribution"></div>
+              <div class="row axis">
+                <span>0 h</span><span>6 h</span><span>12 h</span
+                ><span>18 h</span><span>23 h</span>
+              </div>
+              <p id="peak"></p>
+              <h2>Últimas 12 semanas</h2>
+              <p>
+                De izquierda a derecha, cada fila termina el mismo día de la
+                semana que hoy. El gris indica días sin datos.
+              </p>
+              <div id="heat"></div>
+              <p id="day"></p>
+            </details>
+            <details>
+              <summary>Sesiones de carga y descarga</summary>
+              <p>
+                Hasta ocho sesiones del periodo. La descarga de la batería por
+                sí sola no confirma un corte de luz.
+              </p>
+              <div id="sessions"></div>
+            </details>
+          </div>
+          <details id="calculator">
+            <summary>Calcular autonomía</summary>
+            <article id="calc">
+              <label
+                >Carga actual <output></output
+                ><input type="range" id="level" value="80"
+              /></label>
+              <label
+                >Reserva del monitor <output></output
+                ><input
+                  type="range"
+                  id="reserve"
+                  max="100"
+                  value="10"
+                  onchange="send('reserve/' + this.value)"
+              /></label>
+              <label
+                >Capacidad útil (kWh)<input
+                  id="capacity"
+                  type="number"
+                  value="7.68"
+                  min=".1"
+                  max="100"
+                  step=".01"
+              /></label>
+              <label
+                >Potencia (W)<input type="number" id="load" min="1" value="500"
+              /></label>
+              <div class="row">
+                <button onclick="scenario(100)">100 W</button
+                ><button onclick="scenario(500)">500 W</button
+                ><button onclick="scenario(1500)">1,5 kW</button>
+              </div>
+              <label
+                >Consumo en corriente alterna<input type="checkbox" id="ac"
+              /></label>
+              <label id="efficiency" hidden
+                >Eficiencia del inversor <output></output
+                ><input type="range" min="50" value="92" id="eff"
+              /></label>
+              <b id="result" role="status"></b>
+              <p>
+                A potencia constante, sin aportes externos. La reserva se guarda
+                para la previsión. Los demás ajustes solo afectan al cálculo.
+              </p>
+            </article>
+          </details>
+        </section>
+        <section hidden>
+          <div class="row title">
+            <h1>Celdas</h1>
+            <small id="cellAge"></small>
+          </div>
+          <p id="noCells" hidden>
+            Conecta la batería para consultar los voltajes y las temperaturas de
+            cada sensor.
+          </p>
+          <div id="cellDetails">
+            <div class="stats" id="extremes"></div>
+            <div aria-label="Voltajes y desviaciones" id="cellList"></div>
+            <p>
+              Toca una celda para ver su historial. Las barras muestran la
+              diferencia con la media. Una lectura máxima o mínima aislada no
+              indica un desequilibrio. Balanceo activo sin verificar.
+            </p>
+            <h2>Temperaturas</h2>
+            <div id="temps"></div>
+            <h2 id="trendTitle">Historial por celda</h2>
+            <div id="cellPlot"></div>
+            <details>
+              <summary>Desviación frente a la media</summary>
+              <p>
+                Últimos intervalos del periodo. Azul por debajo de la media y
+                ámbar por encima.
+              </p>
+              <div id="matrix"></div>
+              <p id="weak"></p>
+            </details>
+          </div>
+        </section>
+        <section hidden>
+          <div class="row title">
+            <h1>Sistema</h1>
+            <small id="version"></small>
+          </div>
+          <article id="device">
+            <h2>MUST LP16-24300</h2>
+            <p>LiFePO₄ · 8S · 25,6 V · 300 Ah · 7,68 kWh</p>
+            <button class="wide" id="manage" onclick="connection()">
+              Buscar batería
+            </button>
+          </article>
+          <h2>Preferencias</h2>
+          <label
+            >Reconexión automática<input
+              type="checkbox"
+              id="auto"
+              onchange="toggle(this)"
+          /></label>
+          <label
+            >Monitorizar en segundo plano<input
+              type="checkbox"
+              id="bg"
+              onchange="toggle(this)"
+          /></label>
+          <small id="bgNote"></small>
+          <label
+            >Modo oscuro<input
+              id="dark"
+              type="checkbox"
+              onchange="toggle(this)"
+          /></label>
+          <h2>Información y datos</h2>
+          <details>
+            <summary>Estado de la batería</summary>
+            <div id="hardware"></div>
+            <p>
+              Sin datos de alarmas ni protecciones. Serie y versiones de
+              firmware y hardware sin verificar.
+            </p>
+            <button onclick="send('info')">
+              Perfil, privacidad y seguridad
+            </button>
+          </details>
+          <details>
+            <summary>Datos locales</summary>
+            <label
+              >Conservar lecturas originales<select
+                id="days"
+                onchange="send('days/' + this.value)"
+              >
+                <option value="2">48 horas</option>
+                <option value="7">7 días</option>
+                <option value="30">30 días</option>
+              </select></label
+            >
+            <p>
+              Resúmenes por minuto durante 90 días, por cuarto de hora durante
+              un año y por hora sin límite.
+            </p>
+            <button onclick="send('recent')">Lecturas recientes</button>
+            <p>
+              Exporta las lecturas originales de esta batería o guarda una copia
+              de toda la base de datos.
+            </p>
+            <div class="actions">
+              <button onclick="send('csv')">Exportar CSV</button
+              ><button onclick="send('json')">Exportar JSON</button>
+            </div>
+            <button onclick="send('backup')">Guardar copia</button>
+            <button onclick="send('restore')" class="danger">
+              Restaurar copia
+            </button>
+          </details>
+          <details>
+            <summary>Diagnóstico</summary>
+            <button id="refresh" onclick="send('refresh')">
+              Actualizar lectura
+            </button>
+            <div id="metrics"></div>
+            <button onclick="send('diagnostics')">Perfil GATT y tramas</button>
+          </details>
+          <details>
+            <summary>Actualizaciones</summary>
+            <p>
+              Guarda una copia antes de actualizar. Abre el APK nuevo y elige
+              Actualizar. Si Android rechaza la firma, conserva la aplicación y
+              solicita el APK con la firma anterior.
+            </p>
+          </details>
+        </section>
+        <article id="plot" hidden>
+          <div id="ranges"></div>
+          <select
+            id="metric"
+            aria-label="Serie histórica"
+            onchange="resetPlot()"
+          ></select>
+          <label id="compare"
+            >Superponer carga (%)<input
+              type="checkbox"
+              id="overlay"
+              onchange="draw()"
+          /></label>
+          <canvas id="chart" aria-label="Histórico interactivo"></canvas>
+          <div id="tooltip" aria-live="polite"></div>
+          <div class="row controls">
+            <button aria-label="Anterior" onclick="move(-1)">‹</button>
+            <button aria-label="Alejar" onclick="zoom(0.5)">−</button>
+            <button onclick="resetPlot()">Restablecer</button>
+            <button aria-label="Acercar" onclick="zoom(2)">+</button>
+            <button aria-label="Siguiente" onclick="move(1)">›</button>
+          </div>
+          <p id="coverage"></p>
+        </article>
+      </main>
+      <nav aria-label="Principal"></nav>
+    </div>
+    <div id="scanner" hidden>
+      <button id="back" onclick="send('back')">
+        <svg width="23" height="23" viewBox="0 0 24 24" aria-hidden="true">
+          <path d="M20 12H4m7-7-7 7 7 7" />
+        </svg>
+        Conexión
+      </button>
+      <svg class="illustration" aria-hidden="true"><use href="#battery" /></svg>
+      <div role="status">
+        <h1 id="scanTitle" tabindex="-1"></h1>
+        <p id="scanText"></p>
+      </div>
+      <div id="devices"></div>
+      <button id="scanAction" class="primary"></button>
+      <button id="retryPermission" onclick="send('rescan')" hidden>
+        Volver a intentar
+      </button>
+      <p id="secure">Solo lectura · Solar Master no modifica la batería.</p>
+    </div>
+    <script>
+      /*js*/
+    </script>
+  </body>
+</html>

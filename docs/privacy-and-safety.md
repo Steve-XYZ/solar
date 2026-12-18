@@ -1,31 +1,26 @@
-# Privacidad y seguridad
+# Privacy and safety
 
-## Datos
+## Local storage
 
-La app no tiene cuenta, backend, analítica, anuncios ni telemetría externa. Guarda en el almacenamiento privado de la aplicación:
+Solar Master runs without accounts, a backend, advertising, analytics or external telemetry. The app stores the following in its private Android storage.
 
-- identificador/nombre BLE y RSSI;
-- snapshots muestreados;
-- eventos y errores;
-- perfil GATT;
-- frames únicamente si el modo diagnóstico está activo.
+- BLE identifier, device name and signal strength
+- Readings, charge and discharge intervals, and aggregates
+- Events, errors and the GATT profile
+- Raw frames during diagnostic capture only
+- A startup marker and limited diagnostic details for [recovery](updates.md)
 
-Las exportaciones JSON/CSV se crean localmente. Pueden contener MAC, número de serie o patrones operativos; revíselas y anonimícelas antes de compartirlas. Desinstalar la app elimina normalmente su almacenamiento privado; archivos exportados por el usuario deben borrarse por separado.
+The app creates JSON and CSV exports locally. Review and anonymize exports before sharing them. They can reveal MAC addresses, serial numbers or operating patterns. A SQLite backup contains data for every device. Uninstalling normally deletes the app's private storage. Copies saved elsewhere must be deleted separately.
 
-## Modelo de seguridad
+## Read-only communication
 
-La única escritura BLE permitida es una consulta de lectura enumerada en `PaceExReadQuery`. No existe `SendRawCommand` ni UI de parámetros. No se soporta:
+The only permitted BMS requests are the read queries in `PaceExReadQuery`. The app has no `SendRawCommand` interface or parameter editor. It cannot change protection settings, voltage or current limits, toggle charging, discharge or MOSFETs, reset or calibrate the battery, change cell settings or access factory, firmware, CAN/RS485 or addressing functions.
 
-- cambiar protecciones, voltajes o corrientes;
-- habilitar/deshabilitar carga, descarga o MOSFET;
-- reset, calibración o cambio de celdas;
-- fábrica, firmware, CAN/RS485 o direccionamiento.
+BLE readings may be incomplete, late or wrong. Never use these readings to trigger contactors, loads, chargers or protection devices automatically. The BMS and independent electrical protection remain responsible for safety.
 
-Los datos BLE pueden ser incompletos, tardíos o incorrectos. Nunca deben accionar automáticamente contactores, cargas, cargadores ni protecciones. El BMS y las protecciones eléctricas independientes conservan toda responsabilidad de seguridad.
+## Remaining risks
 
-## Riesgos residuales
-
-- Un UUID coincidente no prueba por sí solo semántica idéntica; por eso también se verifican propiedades y CCCD y sigue siendo necesaria validación de hardware.
-- Android y el BMS pueden conservar estado GATT obsoleto tras una caída. Los intentos y timeouts limitan el impacto, pero puede requerirse enfriamiento.
-- `neverForLocation` evita que la app derive ubicación y puede filtrar ciertos beacons según Android. El dispositivo `PC-*` debe verificarse en hardware.
-- La autonomía es una estimación, se oculta con pocas muestras o consumo inestable y no debe usarse como garantía.
+- Matching UUIDs alone cannot establish protocol compatibility. Solar also checks characteristic properties and the CCCD. Physical verification remains necessary.
+- Android and the BMS may retain stale GATT state after a disconnect. Bounded retries and timeouts help, but the connection may need time to recover.
+- The app declares `neverForLocation` because it does not derive location from scans. Android can filter certain beacons. Verify discovery of the actual `PC-*` device.
+- Runtime forecasts include an indicative range. Actual runtime can fall outside it.

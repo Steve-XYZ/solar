@@ -1,65 +1,80 @@
-# Descubrimiento PaceEX / PeiCheng
+# PaceEX and PeiCheng protocol evidence
 
-## Nivel de evidencia
+## Scope and sources
 
-La implementación es candidata, no soporte completo confirmado para la MUST LP16-24300. A 4 de agosto de 2026 se revisó `patman15/aiobmsble` en el commit `090e489c6c5034086957ea3dd0d9713d305e418e` y `patman15/BMS_BLE-HA` en `9c42c0ac61df046a26c6d5f1da54976684aa5f60`.
+The MUST LP16-24300 still needs physical validation. The review on December 12, 2026 covered `patman15/aiobmsble` at `76da1674a496600f388567d8779ea3ae949bef79` and `patman15/BMS_BLE-HA` at `ec3f6132a5468ee0ad42c740d332cafbca33b364`.
 
-Fuentes primarias:
+- Android [BLE overview][1], [permissions][2], [scanning][3], [GATT connection][4] and [data transfer][5]
+- .NET MAUI 10 [platform-specific code][6] and [local SQLite storage][7]
+- [PaceEX decoder][8], [upstream tests][9], [PR 59][10] and [issue 17][11]
+- [MUST LP16-48100 observed as PC-9662][12]. This supports the protocol family association. The LP16-24300 is a different model.
+- [Connection timeout in aiobmsble PR 146][13]. The review found no recent Android-specific PaceEX issues. The transport also follows Android's documented constraints and BMS_BLE-HA's general connection behavior.
 
-- [Android BLE overview](https://developer.android.com/develop/connectivity/bluetooth/ble/ble-overview), [permisos](https://developer.android.com/develop/connectivity/bluetooth/bt-permissions), [escaneo](https://developer.android.com/develop/connectivity/bluetooth/ble/find-ble-devices), [conexión GATT](https://developer.android.com/develop/connectivity/bluetooth/ble/connect-gatt-server) y [transferencia](https://developer.android.com/develop/connectivity/bluetooth/ble/transfer-ble-data).
-- [.NET MAUI 10: código específico de plataforma](https://learn.microsoft.com/dotnet/maui/platform-integration/invoke-platform-code?view=net-maui-10.0) y [SQLite local](https://learn.microsoft.com/dotnet/maui/data-cloud/database-sqlite?view=net-maui-10.0).
-- [`aiobmsble/pace_bms.py`](https://github.com/patman15/aiobmsble/blob/main/aiobmsble/bms/pace_bms.py), [pruebas PaceEX](https://github.com/patman15/aiobmsble/blob/main/tests/bms/test_pace_bms.py), [PR 59](https://github.com/patman15/aiobmsble/pull/59) e [issue 17](https://github.com/patman15/aiobmsble/issues/17).
-- [MUST LP16-48100 observada como PC-9662](https://github.com/patman15/BMS_BLE-HA/issues/521). Es evidencia de familia MUST/PaceEX, no prueba del modelo LP16-24300.
-- [Hard timeout de conexión en aiobmsble, PR 146](https://github.com/patman15/aiobmsble/pull/146). No se encontraron issues PaceEX recientes y específicos de Android; las medidas de estabilidad del MVP se basan además en las restricciones del encargo y el comportamiento general documentado por BMS_BLE-HA.
+## Required GATT profile
 
-## Perfil candidato
-
-| Elemento | UUID | Evidencia | Estado local |
+| Role | UUID | Source | Requirement |
 |---|---|---|---|
-| Servicio | `0000FFF0-0000-1000-8000-00805F9B34FB` | `pace_bms.py` | Debe descubrirse |
-| Notificación | `0000FFF1-0000-1000-8000-00805F9B34FB` | `pace_bms.py` | Debe tener Notify/Indicate y CCCD |
-| Escritura | `0000FFF2-0000-1000-8000-00805F9B34FB` | `pace_bms.py` | Debe tener Write/WriteWithoutResponse |
-| CCCD | `00002902-0000-1000-8000-00805F9B34FB` | estándar GATT | Debe estar en FFF1 |
+| Service | `0000FFF0-0000-1000-8000-00805F9B34FB` | `pace_bms.py` | Must be discovered |
+| Notifications | `0000FFF1-0000-1000-8000-00805F9B34FB` | `pace_bms.py` | Notify or Indicate plus CCCD |
+| Requests | `0000FFF2-0000-1000-8000-00805F9B34FB` | `pace_bms.py` | Write or WriteWithoutResponse |
+| CCCD | `00002902-0000-1000-8000-00805F9B34FB` | GATT standard | Must belong to FFF1 |
 
-No se envía nada si el perfil real no satisface esas condiciones.
+Solar sends no BMS requests if the discovered profile fails these checks.
 
-## Frame
+## Frame format
 
-`9A | tipo/comando (6 bytes) | longitud (1 byte) | payload (N) | CRC16 Modbus (2 bytes big-endian) | 9D`
+`9A | type/command (6 bytes) | length (1 byte) | payload (N) | Modbus CRC16 (2 bytes, big-endian) | 9D`
 
-Longitud total: `11 + N`. El CRC se calcula desde `9A` hasta el último byte del payload, sin incluir CRC ni `9D`. El ensamblador tolera fragmentos y múltiples frames por notificación, descarta basura previa a `9A`, aplica timeout y rechaza CRC inválido.
+The frame occupies `11 + N` bytes. The CRC covers `9A` through the final payload byte, excluding the checksum and `9D`. The assembler handles fragments and multiple frames per notification, discards bytes preceding `9A`, expires incomplete frames and rejects invalid CRCs.
 
-## Lista blanca de lectura
+## Read allowlist
 
-| Consulta | Frame TX de referencia |
+| Query | Reference TX frame |
 |---|---|
-| Sistema | `9A00000A0000000019519D` |
-| Celdas/temperaturas | `9A00000A020000020101289C9D` |
-| Número de serie | `9A00000002000000A0C89D` |
-| Versiones | `9A00000001000000E4C89D` |
+| System | `9A00000A0000000019519D` |
+| Cells and temperatures | `9A00000A020000020101289C9D` |
+| Serial number | `9A00000002000000A0C89D` |
+| Versions | `9A00000001000000E4C89D` |
 
-No hay API pública para construir otro comando. En el MVP solo Dashboard invoca sistema y celdas; serie/versiones quedan disponibles para una futura lectura best-effort de metadatos.
+The original four entries remain in the allowlist. Solar requests **only system and cell data**. Passive decoders let tests examine metadata, individual pack and balancing captures without sending those requests.
 
-## Campos interpretados
+## Field evidence
 
-Respuesta de sistema, offsets relativos al payload:
+The [PaceEX field table][14], [decoder][15] and [tests][16] provide protocol evidence. The [Home Assistant manifest][17] depends on aiobmsble 1.0.0-beta.6 and adds no independent physical confirmation. The [MUST LP1600 specifications][18] cover the 25.6 V family through the 24300 model, Bluetooth, 300 Ah capacity and protections. The manufacturer page includes no BLE byte map. No fields have local hardware verification.
 
-- pack count: byte 0;
-- corriente: bytes 1–4, signed int32 BE / 100;
-- voltaje: bytes 5–8, uint32 BE / 100;
-- capacidad restante: bytes 9–12, uint32 BE / 100 Ah;
-- capacidad de diseño: bytes 13–16, uint32 BE / 100 Ah;
-- SOC: byte 21; SOH: byte 22; ciclos: bytes 23–26 uint32 BE.
+Offsets are zero-based within the payload unless stated otherwise. Multibyte integers are big-endian except for the balancing mask. Confidence applies to the protocol interpretation.
 
-Respuesta `0A02`: número de celdas en payload 3. Desde payload 4 se intercalan valores de 2 bytes con hueco de 2 bytes; las celdas se expresan en mV / 1000. Las primeras seis posiciones intercaladas se interpretan como temperaturas `(raw - 2731) / 10`; solo se conservan rangos plausibles. La prueba de referencia devuelve cuatro temperaturas válidas.
+| Response | Fields | Evidence and implementation |
+|---|---|---|
+| `0A00` | Pack count at 0, signed 32-bit current at 1 ÷ 100 A, unsigned 32-bit voltage at 5 ÷ 100 V | High. The fixture gives −4.23 A and 53.01 V. Positive for charging is provisional. A secondary device may report zero packs with an empty system record. Solar rejects that record. |
+| `0A00` | Remaining capacity at 9, full at 13, design at 17, all unsigned 32-bit ÷ 100 Ah | High for remaining and design. Medium for full capacity, which appears in the table but is absent from the upstream output. Both full and design are 100 Ah in the fixture. A regression test changes only offset 13 and recomputes the CRC to verify that design stays constant. Solar retains hundredths where upstream truncates design capacity. |
+| `0A00` | SOC at 21 and SOH at 22 in percent, unsigned 32-bit cycle count at 23 | High. The fixture gives 74%, 100% and 239 cycles. |
+| `0A00` | Maximum and minimum cell temperatures at 45 and 49 | High. The fixture gives 22.7 and 22.2 °C. Short replies omit these fields. |
+| `0A01` | Signed 16-bit current at 1, voltage at 3, remaining at 5, design at 9, SOC at 11, SOH at 12, cycles at 13 | High. Divide 16-bit measurements by 100. Percentages use one byte and cycles are integers. Passive only. The fixture gives −3.84 A and 53.02 V. Keep pack and system records separate. Solar does not substitute a pack for an empty system record until the request is validated. |
+| `0A02` | Count at 3, cell i at `4 + 4i`, unsigned 16-bit mV | High for 16S. The 8S fixture is synthetic. Cell readings describe the first pack only. |
+| `0A02` | Sensor i at `6 + 4i` for i = 0 through 5 | High for position. The proposed order is four cell sensors, MOSFET and ambient. Verify identities on the MUST. Convert with `(u16 − 2731) / 10` °C. Missing readings and values outside −50 to 150 °C stay null at their original index. |
+| `0A03` | Little-endian unsigned 16-bit mask at 6, bit 0 for cell 1 | Passive. Reference mask `0x1FB7`. Voltage extrema cannot establish active balancing. |
+| `0002` and `0001` | Serial length at 0, firmware and hardware lengths at 1 and 56 | Passive, length-bounded ASCII. Upstream traces lack the version request. |
+| Alarms and protections | No verified offsets | Unknown. Home Assistant calculates its `problem` indicator separately from any protection status. |
+| Power, energy, runtime, spread and equivalent cycles | Calculated | See [formulas and limitations](architecture.md). |
 
-## Desconocido o no confirmado
+Collect authorized captures under separate, normal operating conditions and compare timestamps with BMS-TOOL. Require documented read-only semantics and model compatibility before testing additional requests. Do not probe by trial and error.
 
-- Que la LP16-24300 exponga exactamente esos UUID y comandos.
-- Write con respuesta frente a WriteWithoutResponse en este módulo BLE.
-- Convención de signo de corriente en esta batería concreta.
-- Alarmas/problem code, capacidad completa, packs paralelos, firmware y hardware.
-- Número/orden real de sensores de temperatura en el modelo 8S.
-- Campos de energía de carga/descarga y sesiones por apagón.
-
-La captura necesaria es un JSON GATT y pares TX/RX de sistema/celdas comparados con BMS-TOOL, con carga, descarga y reposo conocidos.
+[1]: https://developer.android.com/develop/connectivity/bluetooth/ble/ble-overview
+[2]: https://developer.android.com/develop/connectivity/bluetooth/bt-permissions
+[3]: https://developer.android.com/develop/connectivity/bluetooth/ble/find-ble-devices
+[4]: https://developer.android.com/develop/connectivity/bluetooth/ble/connect-gatt-server
+[5]: https://developer.android.com/develop/connectivity/bluetooth/ble/transfer-ble-data
+[6]: https://learn.microsoft.com/dotnet/maui/platform-integration/invoke-platform-code?view=net-maui-10.0
+[7]: https://learn.microsoft.com/dotnet/maui/data-cloud/database-sqlite?view=net-maui-10.0
+[8]: https://github.com/patman15/aiobmsble/blob/main/aiobmsble/bms/pace_bms.py
+[9]: https://github.com/patman15/aiobmsble/blob/main/tests/bms/test_pace_bms.py
+[10]: https://github.com/patman15/aiobmsble/pull/59
+[11]: https://github.com/patman15/aiobmsble/issues/17
+[12]: https://github.com/patman15/BMS_BLE-HA/issues/521
+[13]: https://github.com/patman15/aiobmsble/pull/146
+[14]: https://github.com/patman15/aiobmsble/blob/76da1674a496600f388567d8779ea3ae949bef79/docs/pace_bms.md
+[15]: https://github.com/patman15/aiobmsble/blob/76da1674a496600f388567d8779ea3ae949bef79/aiobmsble/bms/pace_bms.py
+[16]: https://github.com/patman15/aiobmsble/blob/76da1674a496600f388567d8779ea3ae949bef79/tests/bms/test_pace_bms.py
+[17]: https://github.com/patman15/BMS_BLE-HA/blob/ec3f6132a5468ee0ad42c740d332cafbca33b364/custom_components/bms_ble/manifest.json
+[18]: https://www.mustpower.com/product/lp1600-series-2-5630-72kwh/

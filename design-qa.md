@@ -1,46 +1,68 @@
-# Design QA
+# Solar Master 3.1 visual review
 
-## Alcance y entorno
+The first gallery and both theme comparisons come from the packaged front end running in Chromium with deterministic, synthetic readings. In that gallery, the scanner uses simulated discovery results. No battery or production database participates in replay.
 
-- Referencia visual original: imagen externa no versionada; se conserva como dirección visual, pero no se publica una ruta local del equipo.
-- Emulador: `Medium_Phone_API_36.1`, Android API 36.1, ARM64.
-- Captura: 1024 × 2342 px a 420 dpi, equivalente aproximado al viewport objetivo de 390 × 844 dp después de las barras del sistema.
-- Artefacto probado: APK `Release` autocontenido con firma de desarrollo. No es un artefacto de producción ni de Play Store.
-- Privacidad: las capturas no contienen MAC, números de serie, telemetría ni identificadores BLE reales.
+| Charging | Discharging |
+|---|---|
+| ![Charging toward full](docs/qa/solar31/charging.png) | ![Discharge and estimated runtime](docs/qa/solar31/resumen-dark.png) |
 
-## Evidencia accesible
+| Connection in dark mode | Connection in light mode |
+|---|---|
+| ![Dark Bluetooth discovery](docs/qa/solar31/conexion-dark.png) | ![Light Bluetooth discovery](docs/qa/solar31/conexion.png) |
 
-| Estado | Resultado | Evidencia |
-| --- | --- | --- |
-| Bluetooth desactivado | El error permanente se muestra inmediatamente y no inicia reintentos. No se observan recortes. | [Captura](docs/qa/emulator-bluetooth-disabled.png) |
-| Límite automático | Tras tres escaneos sin dispositivos `PC-*`, la interfaz deja de reintentar y ofrece una instrucción recuperable. | [Captura](docs/qa/emulator-retry-limit.png) |
-| Menú secundario | Las cuatro rutas técnicas son visibles, legibles y caben en el viewport. La captura es anterior a la entrada **Gráficos**, así que documenta cuatro de las cinco rutas actuales. | [Captura](docs/qa/emulator-overflow-menu.png) |
+## Walkthrough and findings
 
-## Resultado de la revisión
+1. **Connect.** The phone screenshot showed the device name and overflow menu in near-white on white. A large animated radar separated the result from its action. The new screen keeps the name, signal strength and **Conectar** together in both themes. The illustration stays compact. Permission, unsupported hardware and disabled Bluetooth have distinct actions.
+2. **Check the battery.** [Resumen](docs/qa/solar31/resumen.png) gives priority to state of charge, direction, usable energy above reserve, power, time estimate, reported health, cycle count and peak temperature. The original screen hid health and cycles in Sistema. Tap the estimate for assumptions. Tapping the device name opens connection details. Disconnection requires its own action.
+3. **Review exceptions.** [Warnings](docs/qa/solar31/warning.png) appear above the gauge. [Saved readings](docs/qa/solar31/cached.png) lose their live color and time estimate after disconnection. The [first launch](docs/qa/solar31/offline.png) offers one search action. Unknown BMS alarms remain explicit in the battery details.
+4. **Explore.** Tap power for energy history or the cell strip for all eight readings. Tap a cell to inspect [its history](docs/qa/solar31/cell-history.png). Each tab remembers its selected metric. The [calculator](docs/qa/solar31/calculator.png) opens from the top of Energía and reveals inverter efficiency for AC loads.
+5. **Maintain.** Sistema puts reconnection, foreground monitoring and theme above expandable groups for hardware, local data, diagnostics and updates. The diagnostic pages use theme-aware secondary text. The technical controls remain separate from routine monitoring.
 
-- Aprobado en emulador: arranque, permiso de dispositivos cercanos, escaneo automático, Bluetooth desactivado, límite de tres intentos con esperas de 2 s y 4 s, mensaje de recuperación y menú secundario.
-- Aprobado por validación automática: la cancelación de la página llega al escaneo activo; los errores permanentes no se reintentan; `Disconnecting` conserva la presentación conectada y `Disconnected` termina la conexión una sola vez; el indicador de frescura usa verde para datos recientes, rojo para datos obsoletos y color neutro sin telemetría.
-- No verificado en emulador: Resumen con telemetría fresca/obsoleta. La aplicación no incluye datos simulados y no se puede alcanzar ese estado sin un BMS.
-- No verificado en pantalla: el rediseño del Resumen (cabecera sin métricas repetidas, tarjetas de salud y equilibrio, temperatura máxima, punto de precisión y banner de alarmas). Compila sin advertencias en `Debug` y `Release`, pero no se ha renderizado: esta máquina no tiene el paquete `emulator` del SDK de Android. Queda pendiente abrirlo con la vista previa de depuración y comprobar recortes en la altura fija.
-- No verificado en pantalla: la página de Gráficos. Compila sin advertencias y su lógica de series, etiquetas y balance está cubierta por pruebas en `SolarBmsMonitor.Tests`, pero nada de eso demuestra el render. Faltan por comprobar en emulador tres cosas concretas: que el `DataTrigger` que intercambia `SecondaryButton` por `PrimaryButton` marque de verdad el rango activo y lo devuelva al deseleccionar, que el `CollectionView` horizontal de balance de celdas ocupe los 96 dp pedidos dentro del `ScrollView`, y que las etiquetas adelgazadas de Microcharts no se solapen con series largas.
-- Pendiente de hardware real: perfil GATT, UUID, MTU, write type, ocho celdas, escalas, signo de corriente, recepción de telemetría y comparación con BMS-TOOL.
+| Energy | Cells | System |
+|---|---|---|
+| ![Power history](docs/qa/solar31/energia.png) | ![Voltage deviations](docs/qa/solar31/celdas.png) | ![Monitoring options](docs/qa/solar31/sistema.png) |
+| ![Dark power history](docs/qa/solar31/energia-dark.png) | ![Dark voltage deviations](docs/qa/solar31/celdas-dark.png) | ![Dark monitoring options](docs/qa/solar31/sistema-dark.png) |
 
-## Superficies visuales revisadas
 
-- Tipografía e iconos: Open Sans, Font Awesome y la marca se renderizan correctamente en la pantalla de conexión.
-- Espaciado: el encabezado, los estados de error, las ondas y el pie permanecen dentro del viewport objetivo.
-- Copia: los estados permanentes y el agotamiento de reintentos son distinguibles y accionables.
-- Menú: Celdas, Histórico, Diagnóstico e Información son visibles sin scroll ni truncamiento. **Gráficos** se añadió después de esa captura; el menú flota sin altura fija y las cinco entradas caben de sobra en el viewport objetivo, pero eso está calculado, no fotografiado.
+## Design criteria
 
-## Vista previa de depuración
+[VictronConnect](https://www.victronenergy.com/panel-systems-remote-monitoring/victronconnect) informed the separation of live readings and diagnostics. [Tesla Energy Data](https://www.tesla.com/support/energy/powerwall/mobile-app/energy-data) helped distinguish power flows and time scales. [Apple Fitness](https://www.apple.com/watch/close-your-rings/) informed the progress display. Following [Emil Kowalski’s guidance on animation](https://emilkowal.ski/ui/you-dont-need-animations), the dashboard limits motion to level changes and press feedback so routine numeric updates stay steady.
 
-Las compilaciones `Debug` incluyen una lectura de ejemplo para revisar el Resumen sin batería: tres toques sobre la marca de la pantalla de conexión cargan el ejemplo y abren el Resumen. No se persiste en SQLite y el bloque está entre `#if DEBUG`, así que no existe en `Release`; la aplicación publicada sigue sin datos simulados. Sirve para detectar recortes y desbordes en una pantalla de altura fija, no para validar escalas ni signos, que solo confirma el hardware.
+The arc covers 0–100% SOC. Arrows and Spanish state labels accompany blue and green. Current retains its sign. Cell bars use a shared, bounded scale for deviations from the mean. Exact readings and extrema remain visible. Chart controls support inspection without precise gestures. The dashboard uses tabular numerals and respects `prefers-reduced-motion`.
 
-## Seguimiento de hardware
+## Reproduce the screenshots
 
-1. Cerrar BMS-TOOL antes de conectar la aplicación.
-2. Confirmar el perfil GATT y la telemetría con una MUST LP16-24300 real.
-3. Capturar Resumen con datos recientes y después de más de 15 s sin actualización para comprobar verde/rojo en dispositivo.
-4. Confirmar cadencia de animación y nitidez de la marca en una pantalla física de 60 Hz.
+Run `python3 tests/replay.py` with Playwright and Chromium. The test uses the packaged MAUI resources, a fixed clock and synthetic data. It runs independently of Android services and SQLite. The 390 × 844 screenshots show the initial viewport of each scrollable page. Diagnostic numbers in these images are synthetic.
 
-final result: emulator pass; hardware pending
+The replay checks the [disconnected state with no readings](docs/qa/solar31/offline.png), tab navigation, scrolling, calculator load changes, zoom, pan and power inspection. Scenarios cover idle, charging, variable discharge, missing sensors, high temperatures, large cell spread, partial data and connection loss. It checks for horizontal overflow at 320 × 640 with 20 px and 32 px root fonts and expanded settings.
+
+## Readability and regression checks
+
+The replay measures scanner text against the computed solid background. A ratio below 4.5 to 1 fails the test.
+
+| Theme | Device name | Signal label | Connect action |
+|---|---:|---:|---:|
+| Light | 15.3 | 6.1 | 6.2 |
+| Dark | 15.0 | 7.8 | 9.4 |
+
+The first capture showed the search button reaching behind bottom navigation at a short viewport height. A compact illustration and tighter vertical spacing now keep the button above navigation at 384 × 613 and 320 × 568. The startup logo and the dashboard share the sunrise mark. The view applies the selected theme before loading its first readings and hides the gauge pointer until a valid charge level arrives.
+
+The scanner replay exercises multiple devices, a device name containing markup, permission denial, disabled Bluetooth, unsupported hardware, retries, closing the connection screen and opening connection details without disconnecting. The replay also checks that a direction change suppresses the previous forecast and old cell readings cannot raise a new spread warning.
+
+## Installed Android build
+
+These captures show version 3.1.0 (7), Release x86_64, on Android 9 at 480 × 856. This emulator lacks BLE. The Android screenshots contain no simulated telemetry. The APK for ARM64 uses the same HTML, CSS and JavaScript.
+
+| Launch | Overview | Bluetooth unavailable | System |
+|---|---|---|---|
+| ![Splash](docs/qa/solar31/android-splash.png) | ![Start in dark mode](docs/qa/solar31/android-inicio.png) | ![Connection unavailable](docs/qa/solar31/android-conexion.png) | ![Preferences](docs/qa/solar31/android-sistema.png) |
+
+An update during startup triggered [recovery](docs/qa/solar31/android-recovery.png). Opening without automatic reconnection restored the dashboard. The search action opened the Bluetooth unavailable state. Android Back returned to the dashboard. The scanner and the search button fit the viewport. The emulator retained the previous theme across the upgrade. Switching to the [light theme](docs/qa/solar31/android-light.png) changed the dashboard immediately. The Android crash log was empty after these interactions.
+
+System UI temporarily stopped responding while the host was compiling and emulating the CPU in software. The final launch reached the recovery activity in 30.524 seconds. This timing does not establish phone performance. Physical discovery, TalkBack, notification and battery behavior remain device checks.
+
+## Android acceptance
+
+See the [3.0 emulator report](docs/delivery.md) and [3.0.1 startup and connection checks](docs/updates.md). Keep 2.0 screenshots separate from 3.x evidence.
+
+Repeat on a current Android WebView. Check safe areas, rotation, numeric keyboard, 100%, 130% and 200% text scaling, contrast, TalkBack, file picker return and permission prompts. Verify device selection, notification controls, GATT capture, screen lock, unexpected disconnects and cached data refresh.

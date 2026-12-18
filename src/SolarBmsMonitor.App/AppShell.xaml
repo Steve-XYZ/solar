@@ -1,14 +1,8 @@
 <?xml version="1.0" encoding="UTF-8" ?>
-<Shell
+<NavigationPage
     x:Class="SolarBmsMonitor.App.AppShell"
     xmlns="http://schemas.microsoft.com/dotnet/2021/maui"
     xmlns:x="http://schemas.microsoft.com/winfx/2009/xaml"
-    FlyoutBehavior="Disabled"
-    Shell.BackgroundColor="{StaticResource WarmWhite}"
-    Shell.DisabledColor="{StaticResource Gray400}"
-    Shell.ForegroundColor="{StaticResource Navy}"
-    Shell.NavBarIsVisible="False"
-    Shell.TitleColor="{StaticResource Navy}"
-    Shell.UnselectedColor="{StaticResource TextSecondary}"
-    Shell.TabBarIsVisible="False"
+    BarBackgroundColor="{AppThemeBinding Light={StaticResource WarmWhite}, Dark=#09141E}"
+    BarTextColor="{AppThemeBinding Light={StaticResource Navy}, Dark=#F1F7FF}"
     Title="Solar Master" />

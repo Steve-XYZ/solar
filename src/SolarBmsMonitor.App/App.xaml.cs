@@ -1,35 +1,62 @@
 using Microsoft.Extensions.DependencyInjection;
 using SolarBmsMonitor.App.ViewModels;
+using SolarBmsMonitor.Core.Calculations;
 using SolarBmsMonitor.Core.Services;
 
 namespace SolarBmsMonitor.App;
 
 public partial class App : Application
 {
-    private readonly AppShell _shell;
-    private readonly IBleMonitorService _bleService;
-    private readonly MonitorViewModel _viewModel;
+    private readonly IServiceProvider _services;
+    private IBleMonitorService? _bleService;
+    private MonitorViewModel? _viewModel;
 
     public App(IServiceProvider services)
     {
         InitializeComponent();
+        if (Preferences.ContainsKey("dark"))
+            UserAppTheme = Preferences.Get("dark", false) ? AppTheme.Dark : AppTheme.Light;
 
-        // Colors.xaml is light-only: there is no dark counterpart for Navy text
-        // or the white card surfaces. Following the system theme lets platform
-        // dark defaults paint the window and nav bar behind that palette, so the
-        // theme stays pinned until a real dark palette exists.
-        UserAppTheme = AppTheme.Light;
-
-        // Pages use resources declared in App.xaml. Resolve the visual tree only
-        // after InitializeComponent has loaded those dictionaries.
-        _shell = services.GetRequiredService<AppShell>();
-        _bleService = services.GetRequiredService<IBleMonitorService>();
-        _viewModel = services.GetRequiredService<MonitorViewModel>();
+        _services = services;
+        global::Android.Runtime.AndroidEnvironment.UnhandledExceptionRaiser += (_, e) =>
+        {
+            try { StartupRecovery.Failed(e.Exception); }
+            catch { /* Never replace the original exception. */ }
+        };
     }
 
     protected override Window CreateWindow(IActivationState? activationState)
     {
-        var window = new Window(_shell);
+        var window = new Window();
+        void Recover(string report) =>
+            window.Page = StartupRecovery.Page(_services, report, Open);
+
+        void Open()
+        {
+            StartupRecovery.Begin();
+            try
+            {
+                var shell = _services.GetRequiredService<AppShell>();
+                _bleService = _services.GetRequiredService<IBleMonitorService>();
+                _viewModel = _services.GetRequiredService<MonitorViewModel>();
+                window.Page = shell;
+            }
+            catch (Exception error)
+            {
+                StartupRecovery.Failed(error);
+                Recover(StartupRecovery.Previous() ?? error.GetType().Name);
+            }
+        }
+
+        if (StartupRecovery.Previous() is string report)
+            Recover(report);
+        else
+            Open();
+        window.Resumed += async (_, _) =>
+        {
+            if (window.Page is AppShell && _viewModel != null)
+                await _viewModel.ResumeAsync();
+        };
         window.Stopped += OnWindowStopped;
         return window;
     }
@@ -38,6 +65,17 @@ public partial class App : Application
     {
         try
         {
+            if (_viewModel == null || _bleService == null)
+                return;
+            if (
+                MonitoringPolicy.KeepConnection(
+                    _viewModel.IsConnected,
+                    Platforms.Android.MonitorService.Active
+                )
+            )
+                return;
+            _viewModel.Suspended = true;
+            _viewModel.CancelRetry();
             _viewModel.CancelActiveOperation();
             await _bleService.DisconnectAsync(CancellationToken.None);
         }

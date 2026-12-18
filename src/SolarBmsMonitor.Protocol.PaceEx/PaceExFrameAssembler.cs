@@ -14,14 +14,14 @@ public sealed class PaceExFrameAssembler
         TimeSpan fragmentTimeout,
         Action<string>? onDiscardedFrame = null)
     {
-        if (_lastFragmentAt is not null && receivedAt - _lastFragmentAt > fragmentTimeout)
+        if (_buffer.Count > 0 && _lastFragmentAt is not null && receivedAt - _lastFragmentAt > fragmentTimeout)
         {
             onDiscardedFrame?.Invoke($"Se descartaron {_buffer.Count} bytes incompletos por timeout.");
             _buffer.Clear();
         }
 
         _lastFragmentAt = receivedAt;
-        _buffer.AddRange(fragment.ToArray());
+        _buffer.AddRange(fragment);
         var frames = new List<PaceExFrame>();
 
         while (_buffer.Count > 0)
