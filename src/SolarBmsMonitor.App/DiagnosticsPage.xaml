@@ -6,162 +6,112 @@
     BackgroundColor="{AppThemeBinding Light={StaticResource WarmWhite}, Dark=#09141E}"
     Title="Diagnóstico BLE">
 
-    <Grid
-        Padding="18,16,18,0"
-        RowDefinitions="Auto,Auto,Auto,Auto,*"
-        RowSpacing="12">
+    <!-- Let controls and services scroll with the virtualized event list at large text sizes. -->
+    <CollectionView Margin="18,0" ItemsSource="{Binding Diagnostics}">
+        <CollectionView.Header>
+            <VerticalStackLayout Padding="0,16,0,10" Spacing="12">
+                <Border Padding="14,12" Style="{StaticResource Card}">
+                    <VerticalStackLayout Spacing="5">
+                        <Label Style="{StaticResource StatLabel}" Text="ESTADO" />
+                        <Label LineBreakMode="CharacterWrap" Text="{Binding StatusMessage}" />
+                    </VerticalStackLayout>
+                </Border>
+                <Border Padding="14,10" Style="{StaticResource Card}">
+                    <Grid ColumnDefinitions="*,Auto" ColumnSpacing="10">
+                        <VerticalStackLayout Spacing="4">
+                            <Label FontFamily="OpenSansSemibold" Text="Capturar tramas" />
+                            <Label Style="{StaticResource BodySecondary}" Text="Guarda las tramas recibidas en el registro local." />
+                        </VerticalStackLayout>
+                        <Switch Grid.Column="1" IsToggled="{Binding DiagnosticsEnabled}"
+                                SemanticProperties.Description="Capturar tramas" />
+                    </Grid>
+                </Border>
+                <Button Command="{Binding CopyDiagnosticsCommand}" Text="Copiar informe" />
+                <Button Command="{Binding ExportDiagnosticsCommand}" Style="{StaticResource SecondaryButton}"
+                        Text="Guardar JSON en la aplicación" LineBreakMode="WordWrap" />
+                <Label Style="{StaticResource SectionTitle}" SemanticProperties.HeadingLevel="Level2" Text="Perfil GATT" />
+                <VerticalStackLayout BindableLayout.ItemsSource="{Binding GattProfile.Services}" Spacing="8">
+                    <BindableLayout.EmptyView>
+                        <Label Style="{StaticResource BodyText}" Text="{Binding EmptyGattText}" />
+                    </BindableLayout.EmptyView>
+                    <BindableLayout.ItemTemplate>
+                        <DataTemplate>
+                            <Border Padding="12,10" Style="{StaticResource Card}">
+                                <VerticalStackLayout Spacing="6">
+                                    <Label Style="{StaticResource StatLabel}" Text="SERVICIO" />
+                                    <Label
+                                        FontFamily="monospace"
+                                        FontSize="12"
+                                        LineBreakMode="CharacterWrap"
+                                        Text="{Binding Uuid}"
+                                        TextColor="{AppThemeBinding Light={StaticResource Navy}, Dark=#F1F7FF}" />
 
-        <VerticalStackLayout Spacing="4">
-            <Label
-                Style="{StaticResource BodyText}"
-                Text="Consulta el perfil de conexión y las tramas recibidas." />
-        </VerticalStackLayout>
-
-        <Border
-            Grid.Row="1"
-            Padding="12,10"
-            BackgroundColor="{AppThemeBinding Light={StaticResource BlueLight}, Dark=#19365E}"
-            Stroke="Transparent"
-            StrokeShape="RoundRectangle 14">
-            <Label
-                FontSize="13"
-                LineHeight="1.3"
-                Text="{Binding StatusMessage}"
-                TextColor="{AppThemeBinding Light={StaticResource Navy}, Dark=#F1F7FF}" />
-        </Border>
-
-        <Grid
-            Grid.Row="2"
-            ColumnDefinitions="*,*"
-            ColumnSpacing="10">
-            <Button Command="{Binding ExportDiagnosticsCommand}" Text="Exportar JSON" />
-            <Button
-                Grid.Column="1"
-                Command="{Binding CopyDiagnosticsCommand}"
-                Style="{StaticResource SecondaryButton}"
-                Text="Copiar informe" />
-        </Grid>
-
-        <Border Grid.Row="3" Padding="14,10" Style="{StaticResource Card}">
-            <Grid ColumnDefinitions="*,Auto">
-                <VerticalStackLayout Spacing="1" VerticalOptions="Center">
-                    <Label
-                        FontFamily="OpenSansSemibold"
-                        FontSize="14"
-                        Text="Capturar tramas"
-                        TextColor="{AppThemeBinding Light={StaticResource Navy}, Dark=#F1F7FF}" />
-                    <Label Style="{StaticResource BodySecondary}" Text="Guarda cada trama recibida en el registro." />
-                </VerticalStackLayout>
-                <Switch
-                    Grid.Column="1"
-                    IsToggled="{Binding DiagnosticsEnabled}"
-                    VerticalOptions="Center" />
-            </Grid>
-        </Border>
-
-        <!--
-            Both lists share the remaining space. They previously sat in fixed-height
-            rows, which left large empty gaps whenever a list was short.
-        -->
-        <Grid
-            Grid.Row="4"
-            RowDefinitions="Auto,*,Auto,*"
-            RowSpacing="8">
-
-            <Label
-                Style="{StaticResource SectionTitle}"
-                Text="Perfil GATT" />
-
-            <CollectionView Grid.Row="1" ItemsSource="{Binding GattProfile.Services}">
-                <CollectionView.EmptyView>
-                    <Label Style="{StaticResource EmptyState}" Text="Conecta una batería para descubrir el perfil GATT." />
-                </CollectionView.EmptyView>
-
-                <CollectionView.ItemsLayout>
-                    <LinearItemsLayout ItemSpacing="8" Orientation="Vertical" />
-                </CollectionView.ItemsLayout>
-
-                <CollectionView.ItemTemplate>
-                    <DataTemplate>
-                        <Border Padding="12,10" Style="{StaticResource Card}">
-                            <VerticalStackLayout Spacing="6">
-                                <Label Style="{StaticResource StatLabel}" Text="SERVICIO" />
-                                <Label
-                                    FontFamily="monospace"
-                                    FontSize="12"
-                                    LineBreakMode="CharacterWrap"
-                                    Text="{Binding Uuid}"
-                                    TextColor="{AppThemeBinding Light={StaticResource Navy}, Dark=#F1F7FF}" />
-
-                                <!--
-                                    A bindable layout expands to its content, so a service with
-                                    one characteristic no longer reserves room for five.
-                                -->
-                                <VerticalStackLayout BindableLayout.ItemsSource="{Binding Characteristics}" Spacing="3">
-                                    <BindableLayout.ItemTemplate>
-                                        <DataTemplate>
-                                            <Grid ColumnDefinitions="*,Auto" ColumnSpacing="8">
-                                                <Label
-                                                    LineBreakMode="CharacterWrap"
-                                                    Style="{StaticResource MonoValue}"
-                                                    Text="{Binding Uuid}"
-                                                    VerticalOptions="Center" />
-                                                <Label
-                                                    Grid.Column="1"
-                                                    FontFamily="OpenSansSemibold"
-                                                    FontSize="10"
-                                                    IsVisible="{Binding IsSelectedNotificationChannel}"
-                                                    Text="NOTIFY"
-                                                    TextColor="{AppThemeBinding Light={StaticResource SecondaryDarkText}, Dark=#55E5BC}"
-                                                    VerticalOptions="Center" />
-                                            </Grid>
-                                        </DataTemplate>
-                                    </BindableLayout.ItemTemplate>
+                                    <!--
+                                        A bindable layout expands to its content, so a service with
+                                        one characteristic no longer reserves room for five.
+                                    -->
+                                    <VerticalStackLayout BindableLayout.ItemsSource="{Binding Characteristics}" Spacing="3">
+                                        <BindableLayout.ItemTemplate>
+                                            <DataTemplate>
+                                                <Grid ColumnDefinitions="*,Auto" ColumnSpacing="8">
+                                                    <Label
+                                                        LineBreakMode="CharacterWrap"
+                                                        Style="{StaticResource MonoValue}"
+                                                        Text="{Binding Uuid}"
+                                                        VerticalOptions="Center" />
+                                                    <Label
+                                                        Grid.Column="1"
+                                                        FontFamily="OpenSansSemibold"
+                                                        FontSize="10"
+                                                        IsVisible="{Binding IsSelectedNotificationChannel}"
+                                                        Text="NOTIFY"
+                                                        TextColor="{AppThemeBinding Light={StaticResource SecondaryDarkText}, Dark=#55E5BC}"
+                                                        VerticalOptions="Center" />
+                                                </Grid>
+                                            </DataTemplate>
+                                        </BindableLayout.ItemTemplate>
+                                    </VerticalStackLayout>
                                 </VerticalStackLayout>
-                            </VerticalStackLayout>
-                        </Border>
-                    </DataTemplate>
-                </CollectionView.ItemTemplate>
-            </CollectionView>
+                            </Border>
+                        </DataTemplate>
+                    </BindableLayout.ItemTemplate>
+                </VerticalStackLayout>
+                <Label Style="{StaticResource SectionTitle}" SemanticProperties.HeadingLevel="Level2" Text="Eventos · hora local" />
+                <Label Style="{StaticResource BodyText}" Text="Aún no hay eventos registrados." IsVisible="False">
+                    <Label.Triggers>
+                        <DataTrigger TargetType="Label" Binding="{Binding Diagnostics.Count}" Value="0">
+                            <Setter Property="IsVisible" Value="True" />
+                        </DataTrigger>
+                    </Label.Triggers>
+                </Label>
+            </VerticalStackLayout>
+        </CollectionView.Header>
+        <CollectionView.ItemsLayout>
+            <LinearItemsLayout ItemSpacing="8" Orientation="Vertical" />
+        </CollectionView.ItemsLayout>
 
-            <Label
-                Grid.Row="2"
-                Style="{StaticResource SectionTitle}"
-                Text="Eventos" />
-
-            <CollectionView Grid.Row="3" ItemsSource="{Binding Diagnostics}">
-                <CollectionView.EmptyView>
-                    <Label Style="{StaticResource EmptyState}" Text="Sin eventos diagnósticos." />
-                </CollectionView.EmptyView>
-
-                <CollectionView.ItemsLayout>
-                    <LinearItemsLayout ItemSpacing="8" Orientation="Vertical" />
-                </CollectionView.ItemsLayout>
-
-                <CollectionView.ItemTemplate>
-                    <DataTemplate>
-                        <Border Padding="12,10" Style="{StaticResource Card}">
-                            <VerticalStackLayout Spacing="4">
-                                <Label
-                                    FontFamily="OpenSansSemibold"
-                                    FontSize="11"
-                                    Text="{Binding Timestamp, StringFormat='{0:HH:mm:ss.fff}'}"
-                                    TextColor="{AppThemeBinding Light={StaticResource TextSecondary}, Dark=#AEC1D6}" />
-                                <Label
-                                    FontSize="13"
-                                    LineBreakMode="WordWrap"
-                                    Text="{Binding Message}"
-                                    TextColor="{AppThemeBinding Light={StaticResource Navy}, Dark=#F1F7FF}" />
-                                <Label
-                                    IsVisible="{Binding Hex, Converter={StaticResource HasText}}"
-                                    LineBreakMode="CharacterWrap"
-                                    Style="{StaticResource MonoValue}"
-                                    Text="{Binding Hex}" />
-                            </VerticalStackLayout>
-                        </Border>
-                    </DataTemplate>
-                </CollectionView.ItemTemplate>
-            </CollectionView>
-        </Grid>
-    </Grid>
+        <CollectionView.ItemTemplate>
+            <DataTemplate>
+                <Border Padding="12,10" Style="{StaticResource Card}">
+                    <VerticalStackLayout Spacing="4">
+                        <Label
+                            FontFamily="OpenSansSemibold"
+                            FontSize="13"
+                            Text="{Binding Timestamp, Converter={StaticResource LocalTime}, ConverterParameter=events}"
+                            TextColor="{AppThemeBinding Light={StaticResource TextSecondary}, Dark=#AEC1D6}" />
+                        <Label
+                            FontSize="13"
+                            LineBreakMode="WordWrap"
+                            Text="{Binding Message}"
+                            TextColor="{AppThemeBinding Light={StaticResource Navy}, Dark=#F1F7FF}" />
+                        <Label
+                            IsVisible="{Binding Hex, Converter={StaticResource HasText}}"
+                            LineBreakMode="CharacterWrap"
+                            Style="{StaticResource MonoValue}"
+                            Text="{Binding Hex}" />
+                    </VerticalStackLayout>
+                </Border>
+            </DataTemplate>
+        </CollectionView.ItemTemplate>
+    </CollectionView>
 </ContentPage>

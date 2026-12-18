@@ -9,6 +9,9 @@
 
   <ItemGroup>
     <PackageReference Include="sqlite-net-pcl" Version="1.11.285" />
+    <Compile Include="../../src/SolarBmsMonitor.App/ViewModels/*.cs" />
+    <Compile Include="../../src/SolarBmsMonitor.App/Converters/LocalClock.cs" />
+    <Compile Include="../../src/SolarBmsMonitor.App/Services/LocalExportService.cs" />
     <Compile Include="../../src/SolarBmsMonitor.App/Services/SqliteBatteryRepository.cs" />
     <Compile Include="../../src/SolarBmsMonitor.App/Services/Archive.cs" />
     <Compile Include="../../src/SolarBmsMonitor.App/Services/Transfer.cs" />

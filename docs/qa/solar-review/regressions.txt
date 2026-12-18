@@ -1,0 +1,55 @@
+Selected output from isolated regression probes against ef48581c95cd5519100f7e72b18df0cff81da4c8
+Simulated transport and gated session insert. The baseline suite alone had 73 passing tests.
+
+Early connection success and interrupted setup
+  Failed SolarBmsMonitor.Tests.ConnectionLifecycleTests.LinkLossDuringSessionStartClosesTheSessionWithoutPublishingSuccess [73 ms]
+  Error Message:
+   Assert.Equal() Failure: Values differ
+Expected: 0
+Actual:   1
+--
+  Failed SolarBmsMonitor.Tests.ConnectionLifecycleTests.ExportDuringSetupCannotLeaveConnectedWithoutPolling [18 ms]
+  Error Message:
+   Assert.True() Failure
+Expected: True
+Actual:   False
+
+Same concurrent export, waiting through setup for the first poll
+  Failed SolarBmsMonitor.Tests.ConnectionLifecycleTests.ExportDuringSetupCannotLeaveConnectedWithoutPolling [5 s]
+  Error Message:
+   System.TimeoutException : The operation has timed out.
+
+All ten lifecycle cases from the first test harness (b6fc7ef), run on the ef48581 view model
+The last failure concerns the status after manual refresh. The preceding no-poll assertion passed.
+  Passed SolarBmsMonitor.Tests.ConnectionLifecycleTests.ManualCancelDuringInsertDoesNotLeakASessionOrRestartPolling [28 ms]
+  Passed SolarBmsMonitor.Tests.ConnectionLifecycleTests.UnavailableScanDoesNotStartPolling(availability: Ready, expected: NoDeviceFound) [8 ms]
+  Passed SolarBmsMonitor.Tests.ConnectionLifecycleTests.UnavailableScanDoesNotStartPolling(availability: Unsupported, expected: Unsupported) [< 1 ms]
+  Passed SolarBmsMonitor.Tests.ConnectionLifecycleTests.UnavailableScanDoesNotStartPolling(availability: Disabled, expected: BluetoothDisabled) [< 1 ms]
+  Failed SolarBmsMonitor.Tests.ConnectionLifecycleTests.LinkLossDuringSessionStartClosesTheSessionWithoutPublishingSuccess [31 ms]
+  Passed SolarBmsMonitor.Tests.ConnectionLifecycleTests.HistoryFailureDoesNotPreventLiveMonitoring [53 ms]
+  Passed SolarBmsMonitor.Tests.ConnectionLifecycleTests.RetryAfterPermissionDenialCanDiscoverAndStartReading [8 ms]
+  Failed SolarBmsMonitor.Tests.ConnectionLifecycleTests.ExportDuringSetupCannotLeaveConnectedWithoutPolling [2 ms]
+  Passed SolarBmsMonitor.Tests.ConnectionLifecycleTests.ResumeWithAutoReconnectRestartsPollingAfterSuspension [13 ms]
+  Failed SolarBmsMonitor.Tests.ConnectionLifecycleTests.DiagnosticProfileCannotStartPolling [9 ms]
+  Failed SolarBmsMonitor.Tests.ConnectionLifecycleTests.DiagnosticProfileCannotStartPolling [9 ms]
+  Error Message:
+   Assert.Contains() Failure: Sub-string not found
+String:    "Conectado; perfil GATT capturado, canal P"···
+Not found: "Solo diagnóstico"
+
+JSON command during gated setup, with the original view model and LocalExportService
+  Failed SolarBmsMonitor.Tests.ConnectionLifecycleTests.DiagnosticsJsonDuringSetupKeepsSystemAndCellReadingsRefreshing [5 s]
+  Error Message:
+   System.TimeoutException : The operation has timed out.
+  Stack Trace:
+     at SolarBmsMonitor.Tests.ConnectionLifecycleTests.DiagnosticsJsonDuringSetupKeepsSystemAndCellReadingsRefreshing() in /workspace/compare/tests/SolarBmsMonitor.Tests/ConnectionLifecycleTests.cs:line 115
+The failing line was the wait for FirstPoll. Original test excerpt from the baseline probe
+   107	            await exported.Task.WaitAsync(TimeSpan.FromSeconds(5));
+   108	            var json = await File.ReadAllTextAsync(model.LastExportPath);
+   109	            var report = JsonSerializer.Deserialize<DiagnosticReport>(json);
+   110	            Assert.Equal(Device.DeviceId, report?.Device?.DeviceId);
+   111	            Assert.True(report?.Profile?.NotificationsEnabled);
+   112
+   113	            _session.SetResult();
+   114	            await connecting;
+   115	            var token = await transport.FirstPoll.Task.WaitAsync(TimeSpan.FromSeconds(5));

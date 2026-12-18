@@ -52,6 +52,13 @@ public partial class App : Application
             Recover(report);
         else
             Open();
+        // Android Back can finish the activity while retaining the process and
+        // singleton view model. The new window gets Created, not Resumed.
+        window.Created += async (_, _) =>
+        {
+            if (window.Page is AppShell && _viewModel is { Suspended: true })
+                await _viewModel.ResumeAsync();
+        };
         window.Resumed += async (_, _) =>
         {
             if (window.Page is AppShell && _viewModel != null)

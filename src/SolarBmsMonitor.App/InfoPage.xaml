@@ -25,8 +25,8 @@
 
             <Border Padding="16,14" Style="{StaticResource Card}">
                 <VerticalStackLayout Spacing="4">
-                    <Label Style="{StaticResource StatLabel}" Text="TU BATERÍA AHORA" />
-                    <Grid ColumnDefinitions="Auto,*" ColumnSpacing="10" RowDefinitions="Auto,Auto,Auto,Auto,Auto" RowSpacing="3">
+                    <Label Style="{StaticResource StatLabel}" Text="ÚLTIMA LECTURA" />
+                    <Grid ColumnDefinitions="*,*" ColumnSpacing="10" RowDefinitions="Auto,Auto,Auto,Auto,Auto" RowSpacing="3">
                         <Label Style="{StaticResource BodySecondary}" Text="Salud declarada" />
                         <Label Grid.Column="1" FontFamily="OpenSansSemibold" HorizontalTextAlignment="End" Text="{Binding StateOfHealthText}" TextColor="{AppThemeBinding Light={StaticResource Navy}, Dark=#F1F7FF}" />
                         <Label Grid.Row="1" Style="{StaticResource BodySecondary}" Text="Capacidad" />
@@ -36,7 +36,7 @@
                         <Label Grid.Row="3" Style="{StaticResource BodySecondary}" Text="Celdas leídas" />
                         <Label Grid.Row="3" Grid.Column="1" FontFamily="OpenSansSemibold" HorizontalTextAlignment="End" Text="{Binding CellCountText}" TextColor="{AppThemeBinding Light={StaticResource Navy}, Dark=#F1F7FF}" />
                         <Label Grid.Row="4" Style="{StaticResource BodySecondary}" Text="Telemetría recibida" />
-                        <Label Grid.Row="4" Grid.Column="1" FontFamily="OpenSansSemibold" HorizontalTextAlignment="End" LineBreakMode="TailTruncation" Text="{Binding DataQualityText}" TextColor="{AppThemeBinding Light={StaticResource Navy}, Dark=#F1F7FF}" />
+                        <Label Grid.Row="4" Grid.Column="1" FontFamily="OpenSansSemibold" HorizontalTextAlignment="End" LineBreakMode="WordWrap" Text="{Binding DataQualityText}" TextColor="{AppThemeBinding Light={StaticResource Navy}, Dark=#F1F7FF}" />
                     </Grid>
                     <Label
                         Margin="0,6,0,0"

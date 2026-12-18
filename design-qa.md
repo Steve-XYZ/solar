@@ -1,5 +1,7 @@
 # Solar Master 3.1 visual review
 
+See the [follow-up Android review and comparison gallery](docs/qa/solar-review/README.md) for the latest paired screenshots, scores, test output and remaining device checks. The original gallery below is preserved. The replay now writes to `artifacts/replay` by default.
+
 The first gallery and both theme comparisons come from the packaged front end running in Chromium with deterministic, synthetic readings. In that gallery, the scanner uses simulated discovery results. No battery or production database participates in replay.
 
 | Charging | Discharging |

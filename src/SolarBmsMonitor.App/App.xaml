@@ -11,6 +11,8 @@
                 <ResourceDictionary Source="Resources/Styles/Styles.xaml" />
             </ResourceDictionary.MergedDictionaries>
 
+            <converters:SpanishNumberConverter x:Key="SpanishNumber" />
+            <converters:LocalTimeConverter x:Key="LocalTime" />
             <converters:HasTextConverter x:Key="HasText" />
         </ResourceDictionary>
     </Application.Resources>

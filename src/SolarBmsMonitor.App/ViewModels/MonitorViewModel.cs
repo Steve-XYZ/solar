@@ -1,4 +1,5 @@
 using System.Collections.ObjectModel;
+using System.Globalization;
 using System.Text.Json;
 using System.Windows.Input;
 using Microsoft.Maui.ApplicationModel.DataTransfer;
@@ -77,7 +78,8 @@ public sealed class MonitorViewModel : ObservableObject, IDisposable
         try
         {
             await Task.Delay(delay.Value, token.Token);
-            await ResumeAsync();
+            if (!token.IsCancellationRequested && !Suspended)
+                await ResumeAsync();
         }
         catch (OperationCanceledException) { }
         catch (Exception e)
@@ -498,12 +500,17 @@ public sealed class MonitorViewModel : ObservableObject, IDisposable
             ? $"{stateOfHealth:F0} %"
             : "sin dato del BMS";
 
+    public string EmptyGattText =>
+        _bleService.Availability == BleAvailability.Unsupported
+            ? "Para ver los servicios necesitas un teléfono compatible con Bluetooth de bajo consumo."
+            : "Conecta la batería para ver los servicios Bluetooth.";
+
     public string CapacityText =>
         Snapshot switch
         {
             { RemainingCapacityAh: { } remaining, DesignedCapacityAh: { } designed } =>
-                $"{remaining:F1} de {designed:F0} Ah",
-            { RemainingCapacityAh: { } remaining } => $"{remaining:F1} Ah",
+                string.Create(CultureInfo.GetCultureInfo("es-ES"), $"{remaining:F1} de {designed:F0} Ah"),
+            { RemainingCapacityAh: { } remaining } => string.Create(CultureInfo.GetCultureInfo("es-ES"), $"{remaining:F1} Ah"),
             _ => "sin datos",
         };
 
@@ -570,13 +577,13 @@ public sealed class MonitorViewModel : ObservableObject, IDisposable
             StatusMessage = "Buscando baterías PC-* cercanas…";
             if (_bleService.Availability == BleAvailability.Unsupported)
             {
-                StatusMessage = "Este dispositivo no soporta Bluetooth Low Energy.";
+                StatusMessage = "Este dispositivo no admite Bluetooth de bajo consumo.";
                 return SetScanOutcome(BleScanOutcome.Unsupported);
             }
 
             if (_bleService.Availability == BleAvailability.Disabled)
             {
-                StatusMessage = "Bluetooth está desactivado; actívelo para buscar la batería.";
+                StatusMessage = "Bluetooth está desactivado. Actívalo para buscar la batería.";
                 return SetScanOutcome(BleScanOutcome.BluetoothDisabled);
             }
 
@@ -641,7 +648,7 @@ public sealed class MonitorViewModel : ObservableObject, IDisposable
             return;
         }
 
-        var operation = BeginOperation();
+        var token = BeginOperation().Token;
         IsConnecting = true;
         try
         {
@@ -661,25 +668,23 @@ public sealed class MonitorViewModel : ObservableObject, IDisposable
                 _previousSnapshot = null;
                 _recentPower.Clear();
             }
-            if (!await _bleService.EnsurePermissionsAsync(operation.Token))
+            if (!await _bleService.EnsurePermissionsAsync(token))
                 throw new InvalidOperationException("Sin permiso Bluetooth");
             StatusMessage = $"Conectando con {device.Name}…";
-            await _bleService.ConnectAsync(device, operation.Token);
+            await _bleService.ConnectAsync(device, token);
+            token.ThrowIfCancellationRequested();
             GattProfile = _bleService.CurrentProfile;
-            StatusMessage =
+            var status =
                 GattProfile?.NotificationsEnabled == true
                     ? "Conectado; canal PaceEX verificado y notificaciones activas."
                     : "Conectado; perfil GATT capturado, canal PaceEX aún no verificado.";
             Preferences.Set("device", device.DeviceId);
             Preferences.Set("name", device.Name);
 
-            IsConnected = true;
-            ConnectionSucceeded?.Invoke(this, EventArgs.Empty);
-
             var connectedAt = DateTimeOffset.UtcNow;
             try
             {
-                await _repository.InitializeAsync(operation.Token);
+                await _repository.InitializeAsync(token);
                 await _repository.SaveDeviceAsync(
                     new BatteryDeviceInfo(
                         device.Name,
@@ -692,25 +697,44 @@ public sealed class MonitorViewModel : ObservableObject, IDisposable
                         connectedAt,
                         connectedAt
                     ),
-                    operation.Token
+                    token
                 );
-                await _repository.BeginSessionAsync(device.DeviceId, connectedAt, operation.Token);
+                // Let the insert finish so a concurrent loss can close its actual row.
+                token.ThrowIfCancellationRequested();
+                await _repository.BeginSessionAsync(device.DeviceId, connectedAt, CancellationToken.None);
             }
-            catch (OperationCanceledException) when (operation.IsCancellationRequested)
+            catch (OperationCanceledException) when (token.IsCancellationRequested)
             {
-                // Disconnecting or closing the app cancels session persistence normally.
+                return;
             }
             catch (Exception exception)
             {
-                StatusMessage =
+                status =
                     $"Conectado, pero no se pudo iniciar el histórico: {exception.Message}";
             }
-            if (
-                IsConnected
-                && !operation.IsCancellationRequested
-                && GattProfile?.NotificationsEnabled == true
-            )
+            if (token.IsCancellationRequested || _bleService.ConnectionState != BleConnectionState.Connected)
+            {
+                await EndSelectedSessionAsync("Conexión interrumpida durante el inicio");
+                if (!token.IsCancellationRequested)
+                {
+                    StatusMessage = "Error de conexión: se perdió el enlace al iniciar la lectura.";
+                    _ = RetryAsync();
+                }
+                return;
+            }
+
+            // Publish success only after the verified channel owns a polling loop.
+            // A diagnostics-only profile deliberately never polls.
+            StatusMessage = status;
+            if (GattProfile?.NotificationsEnabled == true)
                 StartTelemetryPolling();
+            IsConnecting = false;
+            IsConnected = true;
+            ConnectionSucceeded?.Invoke(this, EventArgs.Empty);
+        }
+        catch (OperationCanceledException) when (token.IsCancellationRequested)
+        {
+            // The window stopped or the user disconnected.
         }
         catch (Exception exception)
         {
@@ -742,20 +766,25 @@ public sealed class MonitorViewModel : ObservableObject, IDisposable
 
     private Task RefreshTelemetryAsync()
     {
-        if (IsConnected)
+        if (!IsConnected)
+            StatusMessage = "Sin conexión";
+        else if (GattProfile?.NotificationsEnabled != true)
+            StatusMessage = "Solo diagnóstico · canal de lectura no disponible";
+        else
+        {
             ((Platforms.Android.AndroidBleMonitorService)_bleService).Refresh();
-        StatusMessage = IsConnected ? "Actualizando…" : "Sin conexión";
+            StatusMessage = "Actualizando…";
+        }
         return Task.CompletedTask;
     }
 
     private async Task ExportDiagnosticsAsync()
     {
-        var operation = BeginOperation();
         try
         {
             LastExportPath = await _exportService.ExportDiagnosticsJsonAsync(
                 _bleService.CreateDiagnosticReport(),
-                operation.Token
+                CancellationToken.None
             );
             StatusMessage = $"Diagnóstico exportado en {LastExportPath}";
         }
@@ -784,12 +813,11 @@ public sealed class MonitorViewModel : ObservableObject, IDisposable
 
     private async Task ExportHistoryAsync()
     {
-        var operation = BeginOperation();
         try
         {
             LastExportPath = await _exportService.ExportHistoryCsvAsync(
                 History.ToArray(),
-                operation.Token
+                CancellationToken.None
             );
             StatusMessage = $"Histórico exportado en {LastExportPath}";
         }
@@ -817,7 +845,16 @@ public sealed class MonitorViewModel : ObservableObject, IDisposable
 
     private void ApplyConnectionState(BleConnectionState state)
     {
-        StatusMessage = $"Estado BLE: {state}.";
+        // ConnectAsync owns setup, including temporary disconnects between GATT
+        // attempts. A transport callback alone cannot declare the app ready.
+        if (IsConnecting || state is BleConnectionState.Connected or BleConnectionState.Connecting)
+            return;
+        StatusMessage = state switch
+        {
+            BleConnectionState.Disconnecting => "Desconectando…",
+            BleConnectionState.Error => "Error de conexión Bluetooth.",
+            _ => "Sin conexión",
+        };
         var transition = BleConnectionStateReducer.Apply(
             new BleConnectionPresentationState(IsConnecting, IsConnected),
             state
@@ -1153,6 +1190,7 @@ public sealed class MonitorViewModel : ObservableObject, IDisposable
 
     public void Dispose()
     {
+        CancelRetry();
         _bleService.DeviceDiscovered -= OnDeviceDiscovered;
         _bleService.ConnectionStateChanged -= OnConnectionStateChanged;
         _bleService.DiagnosticEntryReceived -= OnDiagnosticEntryReceived;

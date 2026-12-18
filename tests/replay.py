@@ -1,13 +1,15 @@
 """Visual replay of the bundled view only. No Android bridge or access to SQLite."""
 
+import os
 from pathlib import Path
 from math import sin
 from playwright.sync_api import sync_playwright
 
 root = Path(__file__).resolve().parents[1]
-assets = root / "src/SolarBmsMonitor.App/Resources/Raw"
-out = root / "docs/qa/solar31"
-out.mkdir(exist_ok=True)
+assets = Path(os.getenv("SOLAR_SOURCE", root)) / "src/SolarBmsMonitor.App/Resources/Raw"
+out = Path(os.getenv("SOLAR_GALLERY", root / "artifacts/replay"))
+out.mkdir(exist_ok=True, parents=True)
+baseline = "SOLAR_SOURCE" in os.environ
 html = (
     (assets / "index.html")
     .read_text()
@@ -39,13 +41,14 @@ def assert_contrast(locator, surface):
 
 with sync_playwright() as pw:
     b = pw.chromium.launch(executable_path="/usr/bin/chromium", args=["--no-sandbox"])
-    p = b.new_page(viewport={"width": 390, "height": 844})
+    p = b.new_page(viewport={"width": 390, "height": 844}, timezone_id="America/Bogota")
     errors = []
     p.on("pageerror", lambda e: errors.append(str(e)))
     p.clock.set_fixed_time("2026-12-12T17:00:00Z")
     p.set_content(
         html.replace('location.href = "solar://" + s', "window.actions.push(s)")
     )
+    p.screenshot(path=out / "loading.png")
     p.evaluate("live({Reserve:10,RawDays:2})")
     p.emulate_media(reduced_motion="reduce")
     p.screenshot(path=out / "offline.png")
@@ -60,6 +63,21 @@ with sync_playwright() as pw:
     p.locator("#start").click()
     assert p.evaluate("actions.pop()") == "scan"
     assert p.evaluate("openScanner()")
+    p.evaluate("live", dict(Reserve=10, scanner=dict(active=True, attempt=2, limit=3)))
+    p.screenshot(path=out / "search.png")
+    if not baseline:
+        assert "2 de 3" in p.locator("#scanText").text_content()
+    for flag in ("IsConnecting", "IsConnected"):
+        p.evaluate("live", {flag: True, "name": "PC-5C0A", "Reserve": 10})
+        p.screenshot(path=out / (flag + ".png"))
+    if not baseline:
+        p.locator("#returnPanel").click()
+        assert p.evaluate("actions.pop()") == "back"
+    p.evaluate("live", dict(IsConnected=True, telemetry=False, Reserve=10))
+    p.screenshot(path=out / "diagnostic-only.png")
+    if not baseline:
+        assert "Solo diagnóstico" in p.locator("#scanText").text_content()
+        assert p.locator("#refresh").is_disabled()
     scanner = dict(
         active=False, results=[dict(key=4, Name="PC-5C0A", Rssi=-51, remembered=True)]
     )
@@ -87,10 +105,24 @@ with sync_playwright() as pw:
         ("BluetoothDisabled", "rescan"),
         ("RetryLimitReached", "rescan"),
         ("Unsupported", "back"),
+        ("TransientFailure", "rescan"),
     ]:
         p.evaluate("live", dict(Reserve=10, RawDays=2, scanner=dict(outcome=outcome)))
+        if outcome == "Unsupported" and not baseline:
+            assert "teléfono compatible" in p.locator("#scanText").text_content()
+            assert "historial" not in p.locator("#scanText").text_content()
+        p.screenshot(path=out / (outcome + ".png"))
         p.locator("#scanAction").click()
         assert p.evaluate("actions.pop()") == action
+    p.evaluate(
+        "live",
+        dict(
+            Reserve=10,
+            scanner=scanner,
+            StatusMessage="Error de conexión: tiempo de espera agotado.",
+        ),
+    )
+    p.screenshot(path=out / "error.png")
     p.evaluate("closeScanner(false)")
     assert not p.locator("#scanner").is_visible()
     now = p.evaluate("Date.now()")
@@ -116,7 +148,7 @@ with sync_playwright() as pw:
                 **{
                     "X" + str(j): 3.31 + 0.01 * sin(i * 0.05 + j * 0.1)
                     for j in range(8)
-                }
+                },
             )
         )
     v = dict(
@@ -170,6 +202,15 @@ with sync_playwright() as pw:
         "historyData",
         {
             "series": data,
+            "flows": [
+                dict(
+                    Start=now - 3600000,
+                    EndTime=now - 2400000,
+                    WattHours=120,
+                    Direction=1,
+                ),
+                dict(Start=now - 1800000, EndTime=now, WattHours=230, Direction=-1),
+            ],
             "range": 24,
             "elapsed": 22,
             "size": 10485760,
@@ -212,6 +253,85 @@ with sync_playwright() as pw:
                 p.locator("#chart").click()
                 assert "W" in p.locator("#tooltip").text_content()
     p.evaluate("tab(0)")
+    assert (
+        p.get_by_role("button", name="Resumen").get_attribute("aria-pressed") == "true"
+    )
+    assert p.get_by_role("button", name="Autonomía").count() == 1
+    print("Populated replay, 446 intervals, 40 iterations")
+    for operation in ["live(state)", "tab(1);tab(2);tab(3);tab(0)"]:
+        print(
+            operation,
+            p.evaluate(
+                """code=>{
+        let timings=[];
+        for(let i=0;i<40;i++){
+          let t=performance.now();
+          if(code==='live(state)')live(state);else {tab(1);tab(2);tab(3);tab(0)}
+          document.body.getBoundingClientRect();
+          timings.push(performance.now()-t);
+        }
+        timings.sort((a,b)=>a-b);
+        return {medianMs:timings[19],p95Ms:timings[37]}
+        }""",
+                operation,
+            ),
+        )
+    p.evaluate("tab(1)")
+    p.locator("#overlay").check()
+    p.wait_for_timeout(260)
+    assert p.locator("#overlay").is_checked()
+    assert p.locator("#overlay").evaluate(
+        "el=>getComputedStyle(el,'::before').transform.includes('18')"
+    )
+    p.screenshot(path=out / "overlay.png")
+    p.locator("#overlay").uncheck()
+    for tab_id, selector, capture in [
+        (1, "#sessions", "sessions"),
+        (3, "#metrics", "metrics"),
+        (3, "#days", "storage"),
+    ]:
+        p.evaluate("tab", tab_id)
+        p.locator(selector).evaluate(
+            "el=>{let group=el.closest('details');group.open=true;group.scrollIntoView()}"
+        )
+        p.screenshot(path=out / (capture + ".png"))
+        p.locator(selector).evaluate("el=>el.closest('details').open=false")
+    p.evaluate("tab(1)")
+    if not baseline:
+        tip = p.locator("#tooltip").text_content()
+        p.locator("#prev").click()
+        assert p.locator("#tooltip").text_content() != tip
+        p.locator("#next").click()
+        assert p.locator("#tooltip").text_content() == tip
+        assert p.locator("#next").is_disabled()
+        p.locator("#in").click()
+        assert p.locator("#pan").is_visible()
+        p.locator("#earlier").click()
+        assert p.evaluate("hi<end")
+        p.locator("#later").click()
+        p.locator("#out").click()
+        assert not p.locator("#pan").is_visible()
+        p.locator("#ranges button").first.click()
+        assert p.evaluate("actions.pop()") == "range/1"
+        assert "Consultando" in p.locator("#queryStatus").text_content()
+        p.evaluate("historyFailure()")
+        assert p.locator("#retryHistory").is_visible()
+        p.screenshot(path=out / "query-error.png")
+        p.locator("#retryHistory").click()
+        assert p.evaluate("actions.pop()") == "range/1"
+        p.evaluate("historyData(historySet)")
+        assert p.locator("#queryStatus").is_hidden()
+        p.locator("#capacity").fill("7,68")
+        p.locator("#load").fill("1000,0")
+        assert "5,2" in p.locator("#result").text_content()
+        p.locator("#load").fill("0")
+        assert p.locator("#load").get_attribute("aria-invalid") == "true"
+        p.locator("#load").fill("1000")
+        p.locator("#capacity").fill("101")
+        assert "100 kWh" in p.locator("#result").text_content()
+        p.locator("#capacity").fill("7.68")
+        assert "5,2" in p.locator("#result").text_content()
+    p.evaluate("tab(0)")
     assert all(t in p.locator("#vitals").text_content() for t in ("99 %", "127"))
     p.locator("#link").click()
     assert p.evaluate("actions.pop()") == "scan"
@@ -225,12 +345,16 @@ with sync_playwright() as pw:
     p.evaluate("tab(0)")
     p.locator("#estimate").click()
     assert p.locator("#assumptions").is_visible()
+    p.screenshot(path=out / "assumptions.png")
     p.locator("#estimate").click()
     p.evaluate(
         "v=>{recent=[];v.s.ChargeState=1;v.s.CurrentAmps=31.62;v.forecast={Charging:true,Hours:2.0,Low:1.8,High:2.4,Usable:5.22};for(let i=0;i<90;i++){v.s.CellsAt=v.s.Timestamp=new Date(Date.now()-(89-i)*1000).toISOString();v.s.PowerWatts=840+30*Math.sin((i-89)*.2)+Math.sin((i-89)*.8)*18;live(v)}}",
         v,
     )
     p.screenshot(path=out / "charging.png")
+    p.locator("#estimate").click()
+    p.screenshot(path=out / "charge-assumptions.png")
+    p.locator("#estimate").click()
     assert p.locator("#eta").text_content() == "Hasta el 100 %"
     p.evaluate("recent=[]")
     v["forecast"]["Charging"] = False
@@ -264,6 +388,9 @@ with sync_playwright() as pw:
     p.screenshot(path=out / "warning.png")
     v["s"]["CellsAt"] = "2026-12-12T16:59:00Z"
     p.evaluate("live", v)
+    p.evaluate("tab(2)")
+    p.screenshot(path=out / "stale.png")
+    p.evaluate("tab(0)")
     assert "sin actualizar" in p.locator("#risk").text_content()
     assert "30 mV" not in p.locator("#risk").text_content()
     v["s"].update(
@@ -280,6 +407,30 @@ with sync_playwright() as pw:
     assert p.locator("#duration").text_content() == "—"
     assert p.locator("#empty").is_visible()
     p.screenshot(path=out / "cached.png")
+    if not baseline:
+        p.evaluate("openScanner()")
+        p.evaluate("live", {**v, "scanner": {"outcome": "Unsupported"}})
+        assert "historial guardado" in p.locator("#scanText").text_content()
+        p.evaluate("closeScanner(false)")
+    p.evaluate("tab(1)")
+    p.screenshot(path=out / "offline-energy.png")
+    if not baseline:
+        assert "12:00" in p.locator("#energyAge").text_content()
+        assert p.locator("#energy").text_content() == ""
+    v["IsConnecting"] = True
+    p.evaluate("live", v)
+    p.evaluate("tab(0)")
+    p.screenshot(path=out / "reconnect.png")
+    v.update(IsConnecting=False, IsConnected=True)
+    v["s"]["Timestamp"] = "2026-12-12T02:05:06.123Z"
+    p.evaluate("live", v)
+    p.screenshot(path=out / "saved-connected.png")
+    assert "11 dic, 21:05" in p.locator("#empty").text_content()
+    assert p.locator("#duration").text_content() == "—"
+    v["IsConnected"] = False
+    # Restore the same-day cache after the isolated local-midnight assertion.
+    v["s"]["Timestamp"] = "2026-12-12T17:00:00Z"
+    p.evaluate("live", v)
     p.set_viewport_size({"width": 320, "height": 640})
     for scale in [20, 32]:
         p.evaluate(
@@ -289,5 +440,28 @@ with sync_playwright() as pw:
             p.evaluate("tab", i)
             p.evaluate("document.querySelectorAll('details').forEach(d=>d.open=true)")
             assert p.evaluate("document.body.scrollWidth<=innerWidth"), (scale, i)
+            p.screenshot(path=out / f"large-{scale}-{i}.png")
+            p.evaluate("window.scrollTo(0, document.body.scrollHeight)")
+            last = p.locator("section:not([hidden]) button:visible").last
+            assert last.evaluate(
+                "el=>el.getBoundingClientRect().bottom<=document.querySelector('nav').getBoundingClientRect().top"
+            )
+            if scale == 32 and i in (1, 3):
+                p.screenshot(path=out / f"bottom-{i}.png")
+    p.set_viewport_size(dict(width=390, height=844))
+    p.evaluate("document.documentElement.style.fontSize='16px';fitText();tab(0)")
+    p.locator(".power").click()
+    assert p.locator("#metric").input_value() == "P"
+    p.evaluate("historyData({range:1,series:[],hours:[]})")
+    assert "Sin mediciones" in p.locator("#tooltip").text_content()
+    p.screenshot(path=out / "no-history.png")
+    if not baseline:
+        assert p.locator("#prev").is_disabled() and p.locator("#next").is_disabled()
+        assert p.locator("#in").is_disabled()
+    p.evaluate("tab(3)")
+    for action in ("recent", "diagnostics"):
+        p.locator(f"""button[onclick="send('{action}')"]""").click()
+        assert p.evaluate("actions.pop()") == action
+    p.evaluate("tab(0)")
     assert not errors, errors
     b.close()

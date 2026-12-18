@@ -1,0 +1,102 @@
+Thu Dec 17 01:29:20 UTC 2026
+Thu Dec 17 01:29:26 UTC 2026
+Starting: Intent { act=android.intent.action.MAIN cat=[android.intent.category.LAUNCHER] cmp=com.stevexyz.solarbmsmonitor/crc6465e2654a77b7990b.MainActivity }
+Status: timeout
+Activity: com.stevexyz.solarbmsmonitor/crc6465e2654a77b7990b.MainActivity
+WaitTime: 12024
+Complete
+5063
+Solar Master
+Conectar
+Resumen
+Sin conexión · Última lectura del 15 dic. 23:59
+
+Guardado
+78%
+Abrir historial de potencia
+
+Potencia
+-505 W
+
+Autonomía
+—
+Sin previsión
+Salud
+99 %
+Ciclos
+127
+T. máxima
+—
+
+Celdas
+Guardada · 9 mV
+Tensión
+26,57 V
+Corriente
+-19,01 A
+Restante
+234,0 Ah
+Carga de hoy
+—
+Descarga de hoy
+—
+Resumen
+Energía
+Celdas
+Sistema
+Lecturas recientes
+files/solar-bms-monitor.db3
+files/solar-bms-monitor.db3-wal
+first [(1797397195377, 1797397195377), (1797397196377, 1797397196377), (1797397197377, 1797397197377)]
+latest 2026-12-16T04:59:57.377000+00:00 2026-12-15T23:59:57.377000-05:00
+Thu Dec 17 01:31:19 UTC 2026
+Starting: Intent { act=android.intent.action.MAIN cat=[android.intent.category.LAUNCHER] cmp=com.stevexyz.solarbmsmonitor/crc6465e2654a77b7990b.MainActivity }
+Status: timeout
+Activity: com.stevexyz.solarbmsmonitor/crc6465e2654a77b7990b.MainActivity
+WaitTime: 10945
+Complete
+5194
+Solar Master
+Conectar
+Resumen
+Sin conexión · Última lectura del 15 dic. 23:59
+
+Guardado
+78%
+Abrir historial de potencia
+
+Potencia
+-505 W
+
+Autonomía
+—
+Sin previsión
+Salud
+99 %
+Ciclos
+127
+T. máxima
+—
+
+Celdas
+Guardada · 9 mV
+Tensión
+26,57 V
+Corriente
+-19,01 A
+Restante
+234,0 Ah
+Carga de hoy
+—
+Descarga de hoy
+—
+Resumen
+Energía
+Celdas
+Sistema
+Lecturas recientes
+files/solar-bms-monitor.db3
+files/solar-bms-monitor.db3-wal
+restart [(1797397195377, 1797397195377), (1797397196377, 1797397196377), (1797397197377, 1797397197377)]
+latest 2026-12-16T04:59:57.377000+00:00 2026-12-15T23:59:57.377000-05:00
+Thu Dec 17 01:33:03 UTC 2026

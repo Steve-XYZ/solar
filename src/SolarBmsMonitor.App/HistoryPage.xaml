@@ -12,19 +12,31 @@
         RowSpacing="14">
 
         <VerticalStackLayout Spacing="4">
+            <VerticalStackLayout.Triggers>
+                <DataTrigger TargetType="VerticalStackLayout" Binding="{Binding History.Count}" Value="0">
+                    <Setter Property="IsVisible" Value="False" />
+                </DataTrigger>
+            </VerticalStackLayout.Triggers>
             <Label
                 Style="{StaticResource BodyText}"
-                Text="Para consultar otros periodos, abre Energía en el panel." />
+                Text="Hora local · Para ver otros periodos, abre Energía." />
         </VerticalStackLayout>
 
         <Button
             Grid.Row="1"
             Command="{Binding ExportHistoryCommand}"
-            Text="Exportar CSV" />
+            LineBreakMode="WordWrap"
+            Text="Guardar CSV en la aplicación">
+            <Button.Triggers>
+                <DataTrigger TargetType="Button" Binding="{Binding History.Count}" Value="0">
+                    <Setter Property="IsVisible" Value="False" />
+                </DataTrigger>
+            </Button.Triggers>
+        </Button>
 
         <CollectionView Grid.Row="2" ItemsSource="{Binding History}">
             <CollectionView.EmptyView>
-                <Label Style="{StaticResource EmptyState}" Text="Todavía no hay muestras guardadas." />
+                <Label Style="{StaticResource EmptyState}" Text="Todavía no hay lecturas guardadas. Para empezar, conecta la batería desde un teléfono compatible con Bluetooth de bajo consumo." />
             </CollectionView.EmptyView>
 
             <CollectionView.ItemsLayout>
@@ -40,7 +52,7 @@
                                 <Label
                                     FontFamily="OpenSansSemibold"
                                     FontSize="14"
-                                    Text="{Binding Timestamp, StringFormat='{0:dd/MM HH:mm:ss}'}"
+                                    Text="{Binding Timestamp, Converter={StaticResource LocalTime}}"
                                     TextColor="{AppThemeBinding Light={StaticResource Navy}, Dark=#F1F7FF}"
                                     VerticalOptions="Center" />
                                 <Border
@@ -52,7 +64,7 @@
                                     <Label
                                         FontFamily="OpenSansSemibold"
                                         FontSize="12"
-                                        Text="{Binding StateOfChargePercent, StringFormat='{0:F0} %'}"
+                                        Text="{Binding StateOfChargePercent, TargetNullValue=—, StringFormat='{0:F0} %'}"
                                         TextColor="{AppThemeBinding Light={StaticResource SecondaryDarkText}, Dark=#55E5BC}" />
                                 </Border>
                             </Grid>
@@ -69,7 +81,7 @@
                                     <Label
                                         FontFamily="OpenSansSemibold"
                                         FontSize="15"
-                                        Text="{Binding PackVoltageVolts, StringFormat='{0:F2} V'}"
+                                        Text="{Binding PackVoltageVolts, Converter={StaticResource SpanishNumber}, ConverterParameter='0.00 V'}"
                                         TextColor="{AppThemeBinding Light={StaticResource Navy}, Dark=#F1F7FF}" />
                                 </VerticalStackLayout>
 
@@ -78,7 +90,7 @@
                                     <Label
                                         FontFamily="OpenSansSemibold"
                                         FontSize="15"
-                                        Text="{Binding CurrentAmps, StringFormat='{0:F2} A'}"
+                                        Text="{Binding CurrentAmps, Converter={StaticResource SpanishNumber}, ConverterParameter='0.00 A'}"
                                         TextColor="{AppThemeBinding Light={StaticResource Navy}, Dark=#F1F7FF}" />
                                 </VerticalStackLayout>
 
@@ -87,16 +99,16 @@
                                     <Label
                                         FontFamily="OpenSansSemibold"
                                         FontSize="15"
-                                        Text="{Binding PowerWatts, StringFormat='{0:F0} W'}"
+                                        Text="{Binding PowerWatts, TargetNullValue=—, StringFormat='{0:F0} W'}"
                                         TextColor="{AppThemeBinding Light={StaticResource Navy}, Dark=#F1F7FF}" />
                                 </VerticalStackLayout>
 
                                 <VerticalStackLayout Grid.Row="1" Grid.Column="1" Spacing="1">
-                                    <Label Style="{StaticResource StatLabel}" Text="DELTA CELDAS" />
+                                    <Label Style="{StaticResource StatLabel}" Text="DIF. CELDAS" />
                                     <Label
                                         FontFamily="OpenSansSemibold"
                                         FontSize="15"
-                                        Text="{Binding CellDeltaMillivolts, StringFormat='{0:F0} mV'}"
+                                        Text="{Binding CellDeltaMillivolts, TargetNullValue=—, StringFormat='{0:F0} mV'}"
                                         TextColor="{AppThemeBinding Light={StaticResource Navy}, Dark=#F1F7FF}" />
                                 </VerticalStackLayout>
                             </Grid>

@@ -13,7 +13,7 @@ public sealed class DashboardPage : ContentPage
     readonly SqliteBatteryRepository db;
     readonly AndroidBleMonitorService ble;
     CancellationTokenSource? scan;
-    int scanOffset;
+    int scanOffset, scanAttempt;
     bool connectionVisible;
     bool ready,
         busy;
@@ -80,6 +80,16 @@ public sealed class DashboardPage : ContentPage
             if (root != null)
                 root.LayoutChange -= Resize;
             root = null;
+        };
+        browser.HandlerChanged += (_, _) =>
+        {
+            // WebView 66 on Android 9 can render a populated 2D canvas as a blank
+            // layer. Keep normal acceleration on newer WebViews.
+            if (browser.Handler?.PlatformView is global::Android.Webkit.WebView view
+                && global::Android.Webkit.WebView.CurrentWebViewPackage?.VersionName?.StartsWith(
+                    "66.", StringComparison.Ordinal
+                ) == true)
+                view.SetLayerType(global::Android.Views.LayerType.Software, null);
         };
         viewport.Children.Add(browser);
         Content = viewport;
@@ -201,13 +211,14 @@ public sealed class DashboardPage : ContentPage
         {
             for (var attempt = 1; attempt <= BleScanRetryPolicy.MaximumAutomaticAttempts; attempt++)
             {
+                scanAttempt = attempt;
                 // Every rescan invalidates old buttons. The view can only select a
                 // result from this scan, never supply an arbitrary BLE address.
                 scanOffset += vm.Devices.Count + 1;
                 var outcome = await vm.ScanAsync(token);
                 if (!BleScanRetryPolicy.ShouldRetry(outcome, attempt))
                 {
-                    if (BleScanRetryPolicy.IsRetryableOutcome(outcome))
+                    if (outcome == BleScanOutcome.NoDeviceFound)
                         vm.MarkAutomaticScanLimitReached();
                     break;
                 }
@@ -250,10 +261,13 @@ public sealed class DashboardPage : ContentPage
                 forecast = vm.Prediction,
                 vm.Reserve,
                 vm.IsConnected,
+                telemetry = vm.GattProfile?.NotificationsEnabled == true,
                 vm.IsConnecting,
                 scanner = connectionVisible ? new
                 {
                     active = scan != null,
+                    attempt = scanAttempt,
+                    limit = BleScanRetryPolicy.MaximumAutomaticAttempts,
                     outcome = vm.LastScanOutcome?.ToString(),
                     results = vm.Devices.Select((d, i) => new
                     {
@@ -345,7 +359,9 @@ public sealed class DashboardPage : ContentPage
         }
         catch (Exception e)
         {
-            await ErrorAsync(e);
+            global::Android.Util.Log.Warn("SolarPanel", e.GetType().Name);
+            if (version == generation)
+                await ScriptAsync("historyFailure()");
         }
     }
 
