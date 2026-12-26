@@ -80,6 +80,7 @@ class NavigationTest {
         val reportJson = org.json.JSONObject(frozen.readText())
         assertFalse(reportJson.isNull("Profile"))
         assertEquals(2, reportJson.getJSONObject("Device").getInt("ConnectionState"))
+        model.message.value = null
         model.session.resume(null)
         compose.onNodeWithContentDescription("Volver").performClick()
         waitFor("Lectura guardada")
@@ -96,7 +97,7 @@ class NavigationTest {
         capture("calculator")
         click("100 W")
         compose.onNodeWithTag("autonomy").assertTextContains("≈", substring = true)
-        click("Cerrar")
+        compose.onNode(hasText("Cerrar") and hasAnyAncestor(isDialog())).performScrollTo().performClick()
         tab("Sistema")
         waitFor("Modo oscuro")
         capture("system")

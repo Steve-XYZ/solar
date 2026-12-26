@@ -67,7 +67,7 @@ class SolarModel(
     val working = MutableStateFlow(false)
     val power = MutableStateFlow<List<Reading>>(emptyList())
     val alerts = MutableStateFlow<List<Reading>>(emptyList())
-    val selected = MutableStateFlow(saved()?.id)
+    val selected = MutableStateFlow(prefs.getString("historyDevice", null) ?: saved()?.id)
     val cacheTime = MutableStateFlow<Long?>(null)
     val viewTime = MutableStateFlow<Long?>(null)
     val writeTime = MutableStateFlow<Long?>(null)
@@ -78,7 +78,7 @@ class SolarModel(
     fun saved() = prefs.getString("id", null)?.let { BleDevice(prefs.getString("name", null) ?: it, it) }
     val session = BleSession(scope, transport,
         onOpen = {
-            prefs.edit().putString("name", it.name).putString("id", it.id).apply()
+            prefs.edit().putString("name", it.name).putString("id", it.id).remove("historyDevice").apply()
             power.value = emptyList()
             alerts.value = emptyList()
             selected.value = it.id
@@ -117,6 +117,13 @@ class SolarModel(
             store.log(it.message, directions.indexOf(it.direction).coerceAtLeast(0), it.hex, it.timestamp)
         }
     ).also { it.auto = auto.value }
+
+    // Viewing an imported device never provisions it for Bluetooth reconnection.
+    fun showHistory(id: String) {
+        if (session.state.value.phase != BlePhase.IDLE || working.value) return
+        selected.value = id
+        prefs.edit().putString("historyDevice", id).apply()
+    }
 
     fun theme(value: Boolean) { dark.value = value; prefs.edit().putBoolean("dark", value).apply() }
     fun retention(value: Int) { days.value = value; prefs.edit().putInt("days", value).apply() }
@@ -185,7 +192,7 @@ class SolarModel(
                     val count = requireNotNull(resolver.openInputStream(uri)).use { store.restore(it) }
                     reconnect(false)
                     selected.value = null
-                    prefs.edit().remove("id").remove("name").apply()
+                    prefs.edit().remove("id").remove("name").remove("historyDevice").apply()
                     message.value = "Importación terminada · $count registros nuevos. Reconexión desactivada."
                 } else {
                     val report = if (kind == Document.REPORT) checkNotNull(pending) else null

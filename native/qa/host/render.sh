@@ -11,6 +11,7 @@ cp -R "$native"/{build.gradle.kts,settings.gradle.kts,gradle.properties,gradle,g
 cp "$native/app/build.gradle.kts" "$work/app/"
 cp -R "$native/app/src/main" "$work/app/src/"
 cp "$native/app/src/androidTest/assets/legacy.sql" "$work/screens/"
+cp "$native/app/src/androidTest/assets/solar-311.db3.gz.b64" "$work/screens/"
 cp "$qa"/Render*.kt "$work/app/src/test/java/solar/preview/"
 cat "$qa/overlay.gradle.kts" >> "$work/app/build.gradle.kts"
 cd "$work"

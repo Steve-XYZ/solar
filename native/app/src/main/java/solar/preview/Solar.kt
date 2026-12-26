@@ -168,7 +168,7 @@ private fun Shell(model: SolarModel) {
                     when (page) {
                         Page.HOME -> if (recent == null && snapshot.r == null)
                             LinearProgressIndicator(Modifier.fillMaxWidth()) else Home(model, snapshot, { powerInspection++; open(Page.ENERGY) }, ::open)
-                        Page.ENERGY -> EnergyScreen(model.store, snapshot.r, reserve, model::reserve, snapshot.status, powerInspection)
+                        Page.ENERGY -> EnergyScreen(model.store, snapshot.r, reserve, model::reserve, snapshot.status, powerInspection, snapshot.r?.device ?: device)
                         Page.CELLS -> Cells(model.store, snapshot) { open(Page.CONNECT) }
                         Page.CONNECT -> Connection(model, ble, working) { open(it ?: origin) }
                         else -> SystemPage(page, model, snapshot, ::open)

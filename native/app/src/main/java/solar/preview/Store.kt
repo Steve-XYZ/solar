@@ -19,6 +19,8 @@ class Store(context: Context, name: String = "solar-native.db") : Closeable {
     private var maintenance = Long.MIN_VALUE
     val queryTime = kotlinx.coroutines.flow.MutableStateFlow<Long?>(null)
 
+    fun devicesWithHistory() = dao.devicesWithHistory()
+
     fun recent(device: String? = null, limit: Int = 100): Flow<List<Reading>> {
         require(limit > 0)
         return dao.recent(device, limit).map { rows -> rows.map { it.reading() } }.flowOn(Dispatchers.IO)

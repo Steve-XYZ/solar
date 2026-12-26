@@ -1,6 +1,8 @@
 package solar.preview
 
 import android.database.sqlite.SQLiteDatabase
+import android.net.Uri
+import android.util.Base64
 import androidx.room.withTransaction
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
@@ -9,6 +11,12 @@ import java.io.File
 import java.time.Instant
 import java.time.ZoneId
 import java.util.UUID
+import java.util.zip.GZIPInputStream
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.cancel
+import kotlinx.coroutines.withTimeout
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.runBlocking
 import org.json.JSONArray
@@ -44,6 +52,182 @@ class StoreTest {
             script.split(';').forEach { if (it.isNotBlank()) db.execSQL(it.trim()) }
         }
         return file
+    }
+
+    private fun legacy311(): ByteArray {
+        val encoded = instrumentation.context.assets.open("solar-311.db3.gz.b64").use { it.readBytes() }
+        return GZIPInputStream(Base64.decode(encoded, Base64.DEFAULT).inputStream()).use { it.readBytes() }
+    }
+
+    private fun List<HistoryPoint>.assertEnergy(count: Long, input: Double, output: Double, ms: Long) {
+        assertEquals(count, sumOf { it.count })
+        assertEquals(input, sumOf { it.inWh }, 1e-10)
+        assertEquals(output, sumOf { it.outWh }, 1e-10)
+        assertEquals(ms, sumOf { it.covered })
+    }
+
+    private suspend fun assertFullBackup(s: Store) {
+        val old = Instant.parse("2025-09-01T10:15:00Z").toEpochMilli()
+        val recent = Instant.parse("2026-12-26T22:05:00Z").toEpochMilli()
+        assertEquals(setOf("LAB-A", "LAB-B"), s.devicesWithHistory().first().toSet())
+        for (id in listOf("LAB-A", "LAB-B")) {
+            val a = id == "LAB-A"
+            val readings = s.recent(id).first()
+            assertEquals(5, readings.size)
+            assertTrue(readings.all { it.device == id && it.soc == (if (a) 72.0 else 46.0) })
+            assertEquals(recent + (if (a) 28_000 else 35_000), readings.first().time)
+            assertEquals(recent, readings.last().time)
+            assertTrue(s.range(id, 1, old + 60_000).isEmpty())
+            val hours = s.hours(id, 0)
+            assertEquals(listOf(old, recent), hours.map { it.first })
+            assertTrue(hours.all { it.covered in 1 until (it.last - it.first) })
+            val oldIn = if (a) 5.0 else 1.0
+            val oldOut = if (a) 3.0 else 2.0
+            val oldMs = if (a) 8000L else 6000L
+            val recentIn = if (a) 1.25 else 3.0
+            val recentOut = if (a) 1.25 else 4.0
+            val recentMs = if (a) 8000L else 15_000L
+            hours.take(1).assertEnergy(4, oldIn, oldOut, oldMs)
+            hours.takeLast(1).assertEnergy(5, recentIn, recentOut, recentMs)
+            for (range in listOf(1, 24, 720))
+                s.range(id, range, recent + 60_000).assertEnergy(5, recentIn, recentOut, recentMs)
+            s.range(id, 0, recent + 60_000)
+                .assertEnergy(9, oldIn + recentIn, oldOut + recentOut, oldMs + recentMs)
+            val flows = s.flows(id, 0)
+            assertEquals(5, flows.size)
+            assertEquals(oldIn + recentIn, flows.filter { it.sign == 1 }.sumOf { it.wh }, 1e-10)
+            assertEquals(oldOut + recentOut, flows.filter { it.sign == -1 }.sumOf { it.wh }, 1e-10)
+            assertEquals(oldMs + recentMs, flows.sumOf { it.end - it.start })
+        }
+        val sql = s.db.openHelper.readableDatabase
+        sql.query("""SELECT count(*),count(EndedUnixMilliseconds),
+            sum(CASE WHEN DeviceId='LAB-B' AND EndReason='Restaurada' THEN 1 ELSE 0 END)
+            FROM connection_sessions""").use {
+            assertTrue(it.moveToFirst())
+            assertEquals(listOf(4, 4, 1), (0..2).map(it::getInt))
+        }
+        sql.query("SELECT count(*) FROM battery_events").use {
+            assertTrue(it.moveToFirst())
+            assertEquals(2, it.getInt(0))
+        }
+        assertEquals("Prueba sintética", s.diagnostics().single().message)
+    }
+
+    @Test fun solar311BackupThroughDocumentSurvivesRestartAndRepeatWithoutReconnect() = runBlocking {
+        assertEquals("com.stevexyz.solarmaster.preview", context.packageName)
+        val name = "history-" + UUID.randomUUID()
+        val backup = legacy311()
+        val file = File.createTempFile("solar-311-", ".db3", context.cacheDir).apply { writeBytes(backup) }
+        val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+        try {
+            val s = store("$name.db")
+            val prefs = context.getSharedPreferences(name, android.content.Context.MODE_PRIVATE)
+            prefs.edit().putString("id", "PREVIOUS").putString("name", "PC-OLD")
+                .putBoolean("auto", true).apply()
+            val model = SolarModel(context, ReplayRadio(), s, scope, name)
+            model.theme(true)
+            model.retention(7)
+            model.reserve(20)
+            // Exercise the app's real document callback with an isolated file URI.
+            model.document(Uri.fromFile(file), Document.RESTORE, "")
+            withTimeout(60_000) { model.working.first { !it } }
+            assertFalse(model.auto.value)
+            assertFalse(model.session.auto)
+            assertNull(model.saved())
+            assertNull(model.selected.value)
+            assertEquals(BlePhase.IDLE, model.session.state.value.phase)
+            model.showHistory("LAB-A")
+            assertEquals("LAB-A", model.selected.value)
+            assertNull(model.saved())
+            s.close()
+
+            val reopened = store("$name.db")
+            val restarted = SolarModel(context, ReplayRadio(), reopened, scope, name)
+            assertTrue(restarted.dark.value)
+            assertEquals(7, restarted.days.value)
+            assertEquals(20, restarted.reserve.value)
+            assertFalse(restarted.auto.value)
+            assertFalse(restarted.session.auto)
+            assertNull(restarted.saved())
+            assertEquals("LAB-A", restarted.selected.value)
+            restarted.showHistory("LAB-B")
+            assertEquals("LAB-B", restarted.selected.value)
+            restarted.session.resume(restarted.saved())
+            assertNull(restarted.saved())
+            assertEquals(BlePhase.IDLE, restarted.session.state.value.phase)
+            assertFullBackup(reopened)
+            assertEquals(0, file.inputStream().use { reopened.restore(it) })
+            assertFullBackup(reopened)
+            assertArrayEquals(backup, file.readBytes())
+        } finally {
+            scope.cancel()
+            context.deleteSharedPreferences(name)
+            SQLiteDatabase.deleteDatabase(file)
+        }
+    }
+
+    @Test fun solar311TextExportsOnlyHaveRetainedRowsOfOneDevice() = runBlocking {
+        val recent = Instant.parse("2026-12-26T22:05:00Z").toEpochMilli()
+        for (extension in listOf("csv", "json")) {
+            val target = store()
+            // Solar 3 CSV has no device column. This test knows which synthetic device was exported.
+            val n = instrumentation.context.assets.open("solar-311-lab-a.$extension").use {
+                target.restore(it, "LAB-A")
+            }
+            assertEquals(5, n)
+            assertEquals(listOf("LAB-A"), target.devicesWithHistory().first())
+            assertEquals(recent, target.hours("LAB-A", 0).single().first)
+            target.range("LAB-A", 0, recent + 60_000).assertEnergy(5, 1.25, 1.25, 8000)
+            assertTrue(target.hours("LAB-B", 0).isEmpty())
+            assertTrue(target.flows("LAB-A", 0).isEmpty())
+        }
+    }
+
+    @Test fun solar311IncompleteTruncatedUnknownAndCorruptCopiesNeverChangeLocalHistory() = runBlocking {
+        val original = legacy311()
+        fun changed(sql: String): ByteArray {
+            val file = File.createTempFile("shape-", ".db3", context.cacheDir)
+            try {
+                file.writeBytes(original)
+                SQLiteDatabase.openDatabase(file.path, null, SQLiteDatabase.OPEN_READWRITE).use { db ->
+                    db.execSQL(sql)
+                }
+                return file.readBytes()
+            } finally {
+                SQLiteDatabase.deleteDatabase(file)
+            }
+        }
+        val s = store()
+        s.begin("LAB", at = now)
+        s.save(sample())
+        s.save(sample(1000))
+        s.end("Fin")
+        val before = s.timeline(now + 3000)
+        val tables = listOf("devices", "snapshots", "connection_sessions", "archive",
+            "diagnostics", "battery_events", "flows")
+        fun sizes() = tables.map { table ->
+            s.db.openHelper.readableDatabase.query("SELECT count(*) FROM $table").use {
+                check(it.moveToFirst())
+                it.getLong(0)
+            }
+        }
+        val counts = sizes()
+        suspend fun reject(label: String, bytes: ByteArray) {
+            assertTrue(label, runCatching { s.restore(bytes.inputStream()) }.isFailure)
+            assertEquals(label, counts, sizes())
+            assertEquals(label, before, s.timeline(now + 3000))
+            assertEquals(label, listOf("LAB"), s.devicesWithHistory().first())
+        }
+        reject("truncated page", original.copyOf(original.size - 1))
+        reject("truncated header", original.copyOf(24))
+        reject("missing flows", changed("DROP TABLE flows"))
+        reject("missing archive", changed("DROP TABLE archive"))
+        reject("unknown table", changed("CREATE TABLE unexpected (v INTEGER)"))
+        reject("unknown column", changed("ALTER TABLE snapshots ADD COLUMN unexpected REAL"))
+        reject("unsupported version", changed("PRAGMA user_version=4"))
+        // This file passes preflight. The malformed final archive bucket fails inside the
+        // transaction after sessions, raw rows and flows have already been inserted.
+        reject("invalid bucket", changed("UPDATE archive SET Last=T+Width WHERE DeviceId='LAB-B' AND Width=3600000"))
     }
 
     @Test fun solar3ImportPreservesUtcLocalDateArchiveSessionsAndOtherDevices() = runBlocking {

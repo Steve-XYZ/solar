@@ -16,3 +16,5 @@ The default viewport is 390 × 844 dp at 2× density. Narrow dark screens use 32
 The recovery test seeds an interrupted startup marker in a test-only Application, captures the recovery route, then opens the normal panel with automatic reconnect disabled.
 
 The midnight scenario creates a disposable SQLite database from the Android test fixture, opens it through the production import path, checks the same local instant on the dashboard and recent readings, recreates MainActivity, exercises Android Back, and verifies the stored UTC milliseconds. The host suite controls its test timezone for that scenario. It does not test the Android file picker.
+
+The separate multi-device scenario imports the complete synthetic .NET SQLite backup. It changes the offline history filter, verifies the selected device on the dashboard and recent page, and checks that no Bluetooth identity or reconnect setting was acquired from the backup.

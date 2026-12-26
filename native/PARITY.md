@@ -63,3 +63,7 @@ Reviewers scored the displayed interfaces, simulated flows, semantics and layout
 | Interrupted startup | — | 8.8 |
 
 The unsupported-adapter action now returns to the dashboard. A connection without an approved read profile leads to diagnostics. Narrow layouts use two rows of navigation when needed. Cell descriptions include rank, voltage and deviation. The chart selector names the active metric, period targets have more room and a narrow 24-hour chart identifies distinct calendar dates.
+
+## Multiple devices and legacy export boundaries
+
+The full migration witness is a synthetic SQLite backup made by the original .NET 3.1.1 repository. See [the migration tests](app/src/androidTest/java/solar/preview/StoreTest.kt) for archive-only history, recent samples, both flow directions, incomplete coverage, closing a live session, separate settings, a second import and rejection of partial or incompatible backups. The CSV and JSON controls contain five recent readings for LAB-A only. They cannot prove archival coverage or account for LAB-B. In the preview, **Sistema → Datos locales → Historial por equipo** selects archived data without remembering a Bluetooth target. The selected history ID and Bluetooth connection ID have separate preference keys.

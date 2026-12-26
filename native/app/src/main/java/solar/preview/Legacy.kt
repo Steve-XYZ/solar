@@ -94,10 +94,10 @@ internal suspend fun importHistory(db: EnergyDb, cache: File, input: InputStream
         }
         val flags = SQLiteDatabase.OPEN_READONLY or SQLiteDatabase.NO_LOCALIZED_COLLATORS
         return SQLiteDatabase.openDatabase(file.path, null, flags).use { saved ->
-            val hasFlows = validate(saved)
+            validate(saved, file.length(), db.openHelper.readableDatabase)
             db.withTransaction {
                 offline()
-                merge(db, saved, hasFlows)
+                merge(db, saved)
             }
         }
     } finally {
@@ -105,27 +105,53 @@ internal suspend fun importHistory(db: EnergyDb, cache: File, input: InputStream
     }
 }
 
-private fun validate(source: SQLiteDatabase): Boolean {
+// Solar 3 uses varchar/float, Room uses TEXT/REAL. The diagnostic ID also moved
+// within the row. Compare the named columns, their storage affinity and primary-key order.
+private fun Cursor.tableShape() = use { cursor ->
+    buildMap {
+        while (cursor.moveToNext()) {
+            val type = when (cursor.getString(2).uppercase()) {
+                "VARCHAR", "TEXT" -> "TEXT"
+                "FLOAT", "REAL" -> "REAL"
+                "INTEGER" -> "INTEGER"
+                else -> error("Tipo de columna no compatible")
+            }
+            put(cursor.getString(1), type to cursor.getInt(5))
+        }
+    }
+}
+
+private fun validate(source: SQLiteDatabase, length: Long, local: SupportSQLiteDatabase) {
     require(source.isReadOnly && source.version == 3) { "Se necesita una copia de Solar 3" }
+    source.rawQuery("PRAGMA page_count", null).use { c ->
+        require(c.moveToFirst() && length == c.getLong(0) * source.pageSize) { "Copia truncada" }
+    }
     val present = mutableSetOf<String>()
+    val metadata = setOf("android_metadata", "sqlite_sequence", "sqlite_stat1", "sqlite_stat4")
     source.rawQuery("SELECT type,name,sql FROM sqlite_master WHERE type<>'index'", null).use { c ->
         while (c.moveToNext()) {
             require(c.getString(0) == "table" && c.getString(2).startsWith("CREATE TABLE", true))
-            present += c.getString(1)
+            if (c.getString(1) !in metadata) present += c.getString(1)
         }
     }
-    require(tables.dropLast(1).all(present::contains)) { "Copia incompleta" }
+    // BackupAsync exports all seven application tables, including flows even when empty.
+    require(present == tables.toSet()) { "Formato de copia incompleto o desconocido" }
+    for (table in tables) {
+        val sql = "PRAGMA table_info([$table])"
+        require(source.rawQuery(sql, null).tableShape() == local.query(sql).tableShape()) {
+            "Estructura de copia no compatible"
+        }
+    }
     source.rawQuery("PRAGMA integrity_check", null).use { c ->
         require(c.moveToFirst() && c.getString(0) == "ok" && !c.moveToNext()) { "Copia dañada" }
     }
-    return "flows" in present
 }
 
 private fun SupportSQLiteDatabase.columnsOf(table: String) =
     query("SELECT * FROM $table LIMIT 0").use { c -> c.columnNames.joinToString(",") { "[$it]" } }
 
 /** Always bind source values. Never attach a picked database or execute SQL from its schema. */
-private suspend fun merge(db: EnergyDb, saved: SQLiteDatabase, hasFlows: Boolean): Int {
+private suspend fun merge(db: EnergyDb, saved: SQLiteDatabase): Int {
     val context = currentCoroutineContext()
     val dest = db.openHelper.writableDatabase
     val dao = db.dao()
@@ -167,7 +193,7 @@ private suspend fun merge(db: EnergyDb, saved: SQLiteDatabase, hasFlows: Boolean
         samples.insert(obj.sample(session))
     }
     val added = samples.verify()
-    if (hasFlows) rows("flows") { c ->
+    rows("flows") { c ->
         val f = c.jsonRow()
         val device = f.getString("DeviceId")
         val session = localId(device, f.getLong("Session"))

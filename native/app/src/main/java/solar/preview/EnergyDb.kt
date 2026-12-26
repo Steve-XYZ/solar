@@ -166,6 +166,9 @@ internal class StoredBucket(
 
 @Dao
 internal interface StoreDao {
+    @Query("SELECT DeviceId FROM snapshots UNION SELECT DeviceId FROM archive ORDER BY DeviceId")
+    fun devicesWithHistory(): Flow<List<String>>
+
     @Query("""SELECT * FROM snapshots WHERE DeviceId=coalesce(:device,
         (SELECT DeviceId FROM snapshots ORDER BY TimestampUnixMilliseconds DESC LIMIT 1))
         ORDER BY TimestampUnixMilliseconds DESC LIMIT :limit""")

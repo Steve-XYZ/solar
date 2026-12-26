@@ -154,6 +154,21 @@ internal fun SystemPage(page: Page, model: SolarModel, snapshot: Snapshot, open:
             val days by model.days.collectAsStateWithLifecycle()
             var confirm by rememberSaveable { mutableStateOf(false) }
             val size by produceState<Long?>(null, working) { value = runCatching { model.store.size() }.getOrNull() }
+            if (ble.phase == BlePhase.IDLE) {
+                val devices by remember { model.store.devicesWithHistory().catch {
+                    model.message.value = "No se pudo consultar la lista de equipos."
+                } }.collectAsStateWithLifecycle(initialValue = emptyList())
+                if (devices.size > 1) Panel {
+                    Heading("Historial por equipo")
+                    Sub("Elige qué datos consultar. Esta selección no inicia una conexión Bluetooth.")
+                    val current = snapshot.historyDevice ?: r?.device
+                    devices.forEach { id ->
+                        FilterChip(current == id, { model.showHistory(id) },
+                            { Text(id) }, enabled = !working,
+                            leadingIcon = if (id == current) {{ Icon(Icons.Default.Check, "Seleccionado") }} else null)
+                    }
+                }
+            }
             Panel {
                 Heading("Historial del teléfono")
                 ChartLine("Base de datos", fmt(size?.div(1048576.0), 2, " MB"))

@@ -30,7 +30,7 @@ import java.time.ZoneId
 @Composable
 fun EnergyScreen(
     store: Store, reading: Reading?, reserve: Int, onReserveChange: (Int) -> Unit, staleText: String,
-    powerInspection: Int = 0,
+    powerInspection: Int = 0, historyDevice: String? = reading?.device,
 ) {
     // Bind the sheet to the scenario at opening. The first BLE reading must not reset edits.
     var scenarioKey by rememberSaveable { mutableStateOf<String?>(null) }
@@ -44,13 +44,13 @@ fun EnergyScreen(
             Icon(Icons.Default.KeyboardArrowDown, null, Modifier.rotate(-90f))
         }
     }
-    if (reading == null) {
+    if (reading == null && historyDevice == null) {
         Panel { Text("Cuando conectes la batería, aquí verás cuánta energía entra y sale. Ya puedes probar la calculadora.") }
     } else {
         if (staleText.isNotBlank()) Panel {
             ChartNote("$staleText. Solo se suman los intervalos registrados.")
         }
-        History(store, reading.device, inspection = powerInspection)
+        History(store, historyDevice ?: requireNotNull(reading).device, inspection = powerInspection)
     }
     TextButton(onClick = ::openCalculator, modifier = Modifier.fillMaxWidth()) {
         Text("Calcular autonomía", Modifier.weight(1f))

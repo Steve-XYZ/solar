@@ -38,7 +38,7 @@ internal fun Cells(store: Store, snapshot: Snapshot, connect: () -> Unit) {
     val age = when {
         reading.cellsTime == null && reading.cells.isEmpty() -> "Sin lectura"
         reading.cellsTime == null -> "Guardado · sin hora"
-        !live -> "Guardado · ${stamp(reading.cellsTime)}"
+        !live -> "Guardado · ${reading.device} · ${stamp(reading.cellsTime)}"
         else -> {
             val seconds = maxOf(0L, System.currentTimeMillis() - reading.cellsTime) / 1000
             if (seconds == 0L) "Ahora" else "Hace $seconds s"

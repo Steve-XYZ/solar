@@ -280,4 +280,34 @@ class RenderTest {
             }
         } finally { java.util.TimeZone.setDefault(zone) }
     }
+
+    @Test fun switchImportedHistoriesWithoutConnecting() {
+        launch(false)
+        val encoded = File(folder, "solar-311.db3.gz.b64").readText()
+        val bytes = java.util.Base64.getMimeDecoder().decode(encoded)
+        runBlocking(Dispatchers.IO) {
+            val count = java.util.zip.GZIPInputStream(bytes.inputStream()).use { model.store.restore(it) }
+            Assert.assertEquals(10, count)
+            Assert.assertEquals(listOf("LAB-A", "LAB-B"), model.store.devicesWithHistory().first())
+        }
+        waitText("46 %")
+        click("Sistema")
+        click("Datos locales")
+        waitText("Historial por equipo")
+        click("LAB-A")
+        waitText("Equipo · LAB-A")
+        shot("40-selected-history")
+        click("Lecturas recientes")
+        waitText("Carga 72 %")
+        compose.onAllNodesWithText("Carga 46 %", substring = true).assertCountEquals(0)
+        shot("41-device-rows")
+        compose.onNodeWithContentDescription("Volver").performClick()
+        compose.onNodeWithContentDescription("Volver").performClick()
+        click("Resumen")
+        waitText("72 %")
+        shot("42-device-dashboard")
+        Assert.assertEquals(BlePhase.IDLE, model.session.state.value.phase)
+        Assert.assertNull(model.saved())
+        Assert.assertFalse(model.auto.value)
+    }
 }

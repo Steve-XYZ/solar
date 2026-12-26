@@ -24,7 +24,7 @@ internal class Snapshot(val ble: BleState, saved: Reading?, val now: Long, val h
         r == null -> ble.message
         live -> ""
         ble.reading != null -> "Sin actualizar · " + stamp(r.time)
-        else -> "Lectura guardada · " + stamp(r.time)
+        else -> "Lectura guardada · ${r.device} · " + stamp(r.time)
     }
     val mode = when {
         !live -> "Guardado"
