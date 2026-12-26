@@ -1,0 +1,881 @@
+{
+  "formatVersion": 1,
+  "database": {
+    "version": 2,
+    "identityHash": "c5bdbe4c2826f86339f379e9c4d9ab3e",
+    "entities": [
+      {
+        "tableName": "snapshots",
+        "createSql": "CREATE TABLE IF NOT EXISTS `${TABLE_NAME}` (`Id` INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL, `DeviceId` TEXT NOT NULL, `TimestampUnixMilliseconds` INTEGER NOT NULL, `StateOfChargePercent` REAL, `StateOfHealthPercent` REAL, `PackVoltageVolts` REAL, `CurrentAmps` REAL, `PowerWatts` REAL, `RemainingCapacityAh` REAL, `FullCapacityAh` REAL, `DesignedCapacityAh` REAL, `CycleCount` INTEGER, `CellVoltagesJson` TEXT NOT NULL, `TemperaturesJson` TEXT NOT NULL, `CellDeltaMillivolts` REAL, `ChargeState` INTEGER NOT NULL, `AlarmsJson` TEXT NOT NULL, `DataQuality` INTEGER NOT NULL, `IsStale` INTEGER NOT NULL, `Session` INTEGER, `InWh` REAL, `OutWh` REAL, `Covered` INTEGER, `PeakTemp` REAL, `Reused` INTEGER NOT NULL, `CellsTime` INTEGER, `Sensors` TEXT, `Packs` INTEGER, `MinT` REAL, `MaxT` REAL)",
+        "fields": [
+          {
+            "fieldPath": "id",
+            "columnName": "Id",
+            "affinity": "INTEGER",
+            "notNull": true
+          },
+          {
+            "fieldPath": "device",
+            "columnName": "DeviceId",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "time",
+            "columnName": "TimestampUnixMilliseconds",
+            "affinity": "INTEGER",
+            "notNull": true
+          },
+          {
+            "fieldPath": "soc",
+            "columnName": "StateOfChargePercent",
+            "affinity": "REAL"
+          },
+          {
+            "fieldPath": "soh",
+            "columnName": "StateOfHealthPercent",
+            "affinity": "REAL"
+          },
+          {
+            "fieldPath": "volts",
+            "columnName": "PackVoltageVolts",
+            "affinity": "REAL"
+          },
+          {
+            "fieldPath": "amps",
+            "columnName": "CurrentAmps",
+            "affinity": "REAL"
+          },
+          {
+            "fieldPath": "watts",
+            "columnName": "PowerWatts",
+            "affinity": "REAL"
+          },
+          {
+            "fieldPath": "remaining",
+            "columnName": "RemainingCapacityAh",
+            "affinity": "REAL"
+          },
+          {
+            "fieldPath": "full",
+            "columnName": "FullCapacityAh",
+            "affinity": "REAL"
+          },
+          {
+            "fieldPath": "design",
+            "columnName": "DesignedCapacityAh",
+            "affinity": "REAL"
+          },
+          {
+            "fieldPath": "cycles",
+            "columnName": "CycleCount",
+            "affinity": "INTEGER"
+          },
+          {
+            "fieldPath": "cells",
+            "columnName": "CellVoltagesJson",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "temperatures",
+            "columnName": "TemperaturesJson",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "delta",
+            "columnName": "CellDeltaMillivolts",
+            "affinity": "REAL"
+          },
+          {
+            "fieldPath": "charge",
+            "columnName": "ChargeState",
+            "affinity": "INTEGER",
+            "notNull": true
+          },
+          {
+            "fieldPath": "alarms",
+            "columnName": "AlarmsJson",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "quality",
+            "columnName": "DataQuality",
+            "affinity": "INTEGER",
+            "notNull": true
+          },
+          {
+            "fieldPath": "stale",
+            "columnName": "IsStale",
+            "affinity": "INTEGER",
+            "notNull": true
+          },
+          {
+            "fieldPath": "session",
+            "columnName": "Session",
+            "affinity": "INTEGER"
+          },
+          {
+            "fieldPath": "inWh",
+            "columnName": "InWh",
+            "affinity": "REAL"
+          },
+          {
+            "fieldPath": "outWh",
+            "columnName": "OutWh",
+            "affinity": "REAL"
+          },
+          {
+            "fieldPath": "covered",
+            "columnName": "Covered",
+            "affinity": "INTEGER"
+          },
+          {
+            "fieldPath": "peak",
+            "columnName": "PeakTemp",
+            "affinity": "REAL"
+          },
+          {
+            "fieldPath": "reused",
+            "columnName": "Reused",
+            "affinity": "INTEGER",
+            "notNull": true
+          },
+          {
+            "fieldPath": "cellsTime",
+            "columnName": "CellsTime",
+            "affinity": "INTEGER"
+          },
+          {
+            "fieldPath": "sensors",
+            "columnName": "Sensors",
+            "affinity": "TEXT"
+          },
+          {
+            "fieldPath": "packs",
+            "columnName": "Packs",
+            "affinity": "INTEGER"
+          },
+          {
+            "fieldPath": "minTemp",
+            "columnName": "MinT",
+            "affinity": "REAL"
+          },
+          {
+            "fieldPath": "maxTemp",
+            "columnName": "MaxT",
+            "affinity": "REAL"
+          }
+        ],
+        "primaryKey": {
+          "autoGenerate": true,
+          "columnNames": [
+            "Id"
+          ]
+        },
+        "indices": [
+          {
+            "name": "index_snapshots_DeviceId_TimestampUnixMilliseconds",
+            "unique": true,
+            "columnNames": [
+              "DeviceId",
+              "TimestampUnixMilliseconds"
+            ],
+            "orders": [],
+            "createSql": "CREATE UNIQUE INDEX IF NOT EXISTS `index_snapshots_DeviceId_TimestampUnixMilliseconds` ON `${TABLE_NAME}` (`DeviceId`, `TimestampUnixMilliseconds`)"
+          },
+          {
+            "name": "index_snapshots_Session_TimestampUnixMilliseconds",
+            "unique": false,
+            "columnNames": [
+              "Session",
+              "TimestampUnixMilliseconds"
+            ],
+            "orders": [],
+            "createSql": "CREATE INDEX IF NOT EXISTS `index_snapshots_Session_TimestampUnixMilliseconds` ON `${TABLE_NAME}` (`Session`, `TimestampUnixMilliseconds`)"
+          },
+          {
+            "name": "index_snapshots_TimestampUnixMilliseconds",
+            "unique": false,
+            "columnNames": [
+              "TimestampUnixMilliseconds"
+            ],
+            "orders": [],
+            "createSql": "CREATE INDEX IF NOT EXISTS `index_snapshots_TimestampUnixMilliseconds` ON `${TABLE_NAME}` (`TimestampUnixMilliseconds`)"
+          }
+        ]
+      },
+      {
+        "tableName": "connection_sessions",
+        "createSql": "CREATE TABLE IF NOT EXISTS `${TABLE_NAME}` (`Id` INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL, `DeviceId` TEXT NOT NULL, `StartedUnixMilliseconds` INTEGER NOT NULL, `EndedUnixMilliseconds` INTEGER, `EndReason` TEXT, `EstimatedChargedWattHours` REAL NOT NULL, `EstimatedDischargedWattHours` REAL NOT NULL)",
+        "fields": [
+          {
+            "fieldPath": "id",
+            "columnName": "Id",
+            "affinity": "INTEGER",
+            "notNull": true
+          },
+          {
+            "fieldPath": "device",
+            "columnName": "DeviceId",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "start",
+            "columnName": "StartedUnixMilliseconds",
+            "affinity": "INTEGER",
+            "notNull": true
+          },
+          {
+            "fieldPath": "end",
+            "columnName": "EndedUnixMilliseconds",
+            "affinity": "INTEGER"
+          },
+          {
+            "fieldPath": "reason",
+            "columnName": "EndReason",
+            "affinity": "TEXT"
+          },
+          {
+            "fieldPath": "inWh",
+            "columnName": "EstimatedChargedWattHours",
+            "affinity": "REAL",
+            "notNull": true
+          },
+          {
+            "fieldPath": "outWh",
+            "columnName": "EstimatedDischargedWattHours",
+            "affinity": "REAL",
+            "notNull": true
+          }
+        ],
+        "primaryKey": {
+          "autoGenerate": true,
+          "columnNames": [
+            "Id"
+          ]
+        },
+        "indices": [
+          {
+            "name": "index_connection_sessions_DeviceId_StartedUnixMilliseconds",
+            "unique": false,
+            "columnNames": [
+              "DeviceId",
+              "StartedUnixMilliseconds"
+            ],
+            "orders": [],
+            "createSql": "CREATE INDEX IF NOT EXISTS `index_connection_sessions_DeviceId_StartedUnixMilliseconds` ON `${TABLE_NAME}` (`DeviceId`, `StartedUnixMilliseconds`)"
+          }
+        ]
+      },
+      {
+        "tableName": "devices",
+        "createSql": "CREATE TABLE IF NOT EXISTS `${TABLE_NAME}` (`DeviceId` TEXT NOT NULL, `BleName` TEXT NOT NULL, `Rssi` INTEGER NOT NULL, `FirmwareVersion` TEXT, `HardwareVersion` TEXT, `CellCount` INTEGER, `NominalCapacityAh` REAL, `FirstConnectedUnixMilliseconds` INTEGER NOT NULL, `LastConnectedUnixMilliseconds` INTEGER NOT NULL, PRIMARY KEY(`DeviceId`))",
+        "fields": [
+          {
+            "fieldPath": "device",
+            "columnName": "DeviceId",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "name",
+            "columnName": "BleName",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "rssi",
+            "columnName": "Rssi",
+            "affinity": "INTEGER",
+            "notNull": true
+          },
+          {
+            "fieldPath": "firmware",
+            "columnName": "FirmwareVersion",
+            "affinity": "TEXT"
+          },
+          {
+            "fieldPath": "hardware",
+            "columnName": "HardwareVersion",
+            "affinity": "TEXT"
+          },
+          {
+            "fieldPath": "cellCount",
+            "columnName": "CellCount",
+            "affinity": "INTEGER"
+          },
+          {
+            "fieldPath": "capacity",
+            "columnName": "NominalCapacityAh",
+            "affinity": "REAL"
+          },
+          {
+            "fieldPath": "first",
+            "columnName": "FirstConnectedUnixMilliseconds",
+            "affinity": "INTEGER",
+            "notNull": true
+          },
+          {
+            "fieldPath": "last",
+            "columnName": "LastConnectedUnixMilliseconds",
+            "affinity": "INTEGER",
+            "notNull": true
+          }
+        ],
+        "primaryKey": {
+          "autoGenerate": false,
+          "columnNames": [
+            "DeviceId"
+          ]
+        }
+      },
+      {
+        "tableName": "battery_events",
+        "createSql": "CREATE TABLE IF NOT EXISTS `${TABLE_NAME}` (`Id` INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL, `DeviceId` TEXT NOT NULL, `TimestampUnixMilliseconds` INTEGER NOT NULL, `Code` TEXT NOT NULL, `Description` TEXT NOT NULL)",
+        "fields": [
+          {
+            "fieldPath": "id",
+            "columnName": "Id",
+            "affinity": "INTEGER",
+            "notNull": true
+          },
+          {
+            "fieldPath": "device",
+            "columnName": "DeviceId",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "time",
+            "columnName": "TimestampUnixMilliseconds",
+            "affinity": "INTEGER",
+            "notNull": true
+          },
+          {
+            "fieldPath": "code",
+            "columnName": "Code",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "description",
+            "columnName": "Description",
+            "affinity": "TEXT",
+            "notNull": true
+          }
+        ],
+        "primaryKey": {
+          "autoGenerate": true,
+          "columnNames": [
+            "Id"
+          ]
+        },
+        "indices": [
+          {
+            "name": "index_battery_events_DeviceId_TimestampUnixMilliseconds",
+            "unique": false,
+            "columnNames": [
+              "DeviceId",
+              "TimestampUnixMilliseconds"
+            ],
+            "orders": [],
+            "createSql": "CREATE INDEX IF NOT EXISTS `index_battery_events_DeviceId_TimestampUnixMilliseconds` ON `${TABLE_NAME}` (`DeviceId`, `TimestampUnixMilliseconds`)"
+          }
+        ]
+      },
+      {
+        "tableName": "diagnostics",
+        "createSql": "CREATE TABLE IF NOT EXISTS `${TABLE_NAME}` (`TimestampUnixMilliseconds` INTEGER NOT NULL, `Direction` INTEGER NOT NULL, `Message` TEXT NOT NULL, `Hex` TEXT, `Id` INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL)",
+        "fields": [
+          {
+            "fieldPath": "time",
+            "columnName": "TimestampUnixMilliseconds",
+            "affinity": "INTEGER",
+            "notNull": true
+          },
+          {
+            "fieldPath": "direction",
+            "columnName": "Direction",
+            "affinity": "INTEGER",
+            "notNull": true
+          },
+          {
+            "fieldPath": "message",
+            "columnName": "Message",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "hex",
+            "columnName": "Hex",
+            "affinity": "TEXT"
+          },
+          {
+            "fieldPath": "id",
+            "columnName": "Id",
+            "affinity": "INTEGER",
+            "notNull": true
+          }
+        ],
+        "primaryKey": {
+          "autoGenerate": true,
+          "columnNames": [
+            "Id"
+          ]
+        },
+        "indices": [
+          {
+            "name": "index_diagnostics_TimestampUnixMilliseconds",
+            "unique": false,
+            "columnNames": [
+              "TimestampUnixMilliseconds"
+            ],
+            "orders": [],
+            "createSql": "CREATE INDEX IF NOT EXISTS `index_diagnostics_TimestampUnixMilliseconds` ON `${TABLE_NAME}` (`TimestampUnixMilliseconds`)"
+          }
+        ]
+      },
+      {
+        "tableName": "archive",
+        "createSql": "CREATE TABLE IF NOT EXISTS `${TABLE_NAME}` (`DeviceId` TEXT NOT NULL, `Width` INTEGER NOT NULL, `T` INTEGER NOT NULL, `First` INTEGER NOT NULL, `Last` INTEGER NOT NULL, `I` REAL NOT NULL, `O` REAL NOT NULL, `C` INTEGER NOT NULL, `S0` REAL NOT NULL, `N0` INTEGER NOT NULL, `L0` REAL, `H0` REAL, `S1` REAL NOT NULL, `N1` INTEGER NOT NULL, `L1` REAL, `H1` REAL, `S2` REAL NOT NULL, `N2` INTEGER NOT NULL, `L2` REAL, `H2` REAL, `S3` REAL NOT NULL, `N3` INTEGER NOT NULL, `L3` REAL, `H3` REAL, `S4` REAL NOT NULL, `N4` INTEGER NOT NULL, `L4` REAL, `H4` REAL, `S5` REAL NOT NULL, `N5` INTEGER NOT NULL, `L5` REAL, `H5` REAL, `S6` REAL NOT NULL, `N6` INTEGER NOT NULL, `L6` REAL, `H6` REAL, `S7` REAL NOT NULL, `N7` INTEGER NOT NULL, `L7` REAL, `H7` REAL, `S8` REAL NOT NULL, `N8` INTEGER NOT NULL, `L8` REAL, `H8` REAL, `S9` REAL NOT NULL, `N9` INTEGER NOT NULL, `L9` REAL, `H9` REAL, `S10` REAL NOT NULL, `N10` INTEGER NOT NULL, `L10` REAL, `H10` REAL, `S11` REAL NOT NULL, `N11` INTEGER NOT NULL, `L11` REAL, `H11` REAL, `S12` REAL NOT NULL, `N12` INTEGER NOT NULL, `L12` REAL, `H12` REAL, `S13` REAL NOT NULL, `N13` INTEGER NOT NULL, `L13` REAL, `H13` REAL, PRIMARY KEY(`DeviceId`, `Width`, `T`))",
+        "fields": [
+          {
+            "fieldPath": "DeviceId",
+            "columnName": "DeviceId",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "Width",
+            "columnName": "Width",
+            "affinity": "INTEGER",
+            "notNull": true
+          },
+          {
+            "fieldPath": "T",
+            "columnName": "T",
+            "affinity": "INTEGER",
+            "notNull": true
+          },
+          {
+            "fieldPath": "First",
+            "columnName": "First",
+            "affinity": "INTEGER",
+            "notNull": true
+          },
+          {
+            "fieldPath": "Last",
+            "columnName": "Last",
+            "affinity": "INTEGER",
+            "notNull": true
+          },
+          {
+            "fieldPath": "I",
+            "columnName": "I",
+            "affinity": "REAL",
+            "notNull": true
+          },
+          {
+            "fieldPath": "O",
+            "columnName": "O",
+            "affinity": "REAL",
+            "notNull": true
+          },
+          {
+            "fieldPath": "C",
+            "columnName": "C",
+            "affinity": "INTEGER",
+            "notNull": true
+          },
+          {
+            "fieldPath": "S0",
+            "columnName": "S0",
+            "affinity": "REAL",
+            "notNull": true
+          },
+          {
+            "fieldPath": "N0",
+            "columnName": "N0",
+            "affinity": "INTEGER",
+            "notNull": true
+          },
+          {
+            "fieldPath": "L0",
+            "columnName": "L0",
+            "affinity": "REAL"
+          },
+          {
+            "fieldPath": "H0",
+            "columnName": "H0",
+            "affinity": "REAL"
+          },
+          {
+            "fieldPath": "S1",
+            "columnName": "S1",
+            "affinity": "REAL",
+            "notNull": true
+          },
+          {
+            "fieldPath": "N1",
+            "columnName": "N1",
+            "affinity": "INTEGER",
+            "notNull": true
+          },
+          {
+            "fieldPath": "L1",
+            "columnName": "L1",
+            "affinity": "REAL"
+          },
+          {
+            "fieldPath": "H1",
+            "columnName": "H1",
+            "affinity": "REAL"
+          },
+          {
+            "fieldPath": "S2",
+            "columnName": "S2",
+            "affinity": "REAL",
+            "notNull": true
+          },
+          {
+            "fieldPath": "N2",
+            "columnName": "N2",
+            "affinity": "INTEGER",
+            "notNull": true
+          },
+          {
+            "fieldPath": "L2",
+            "columnName": "L2",
+            "affinity": "REAL"
+          },
+          {
+            "fieldPath": "H2",
+            "columnName": "H2",
+            "affinity": "REAL"
+          },
+          {
+            "fieldPath": "S3",
+            "columnName": "S3",
+            "affinity": "REAL",
+            "notNull": true
+          },
+          {
+            "fieldPath": "N3",
+            "columnName": "N3",
+            "affinity": "INTEGER",
+            "notNull": true
+          },
+          {
+            "fieldPath": "L3",
+            "columnName": "L3",
+            "affinity": "REAL"
+          },
+          {
+            "fieldPath": "H3",
+            "columnName": "H3",
+            "affinity": "REAL"
+          },
+          {
+            "fieldPath": "S4",
+            "columnName": "S4",
+            "affinity": "REAL",
+            "notNull": true
+          },
+          {
+            "fieldPath": "N4",
+            "columnName": "N4",
+            "affinity": "INTEGER",
+            "notNull": true
+          },
+          {
+            "fieldPath": "L4",
+            "columnName": "L4",
+            "affinity": "REAL"
+          },
+          {
+            "fieldPath": "H4",
+            "columnName": "H4",
+            "affinity": "REAL"
+          },
+          {
+            "fieldPath": "S5",
+            "columnName": "S5",
+            "affinity": "REAL",
+            "notNull": true
+          },
+          {
+            "fieldPath": "N5",
+            "columnName": "N5",
+            "affinity": "INTEGER",
+            "notNull": true
+          },
+          {
+            "fieldPath": "L5",
+            "columnName": "L5",
+            "affinity": "REAL"
+          },
+          {
+            "fieldPath": "H5",
+            "columnName": "H5",
+            "affinity": "REAL"
+          },
+          {
+            "fieldPath": "S6",
+            "columnName": "S6",
+            "affinity": "REAL",
+            "notNull": true
+          },
+          {
+            "fieldPath": "N6",
+            "columnName": "N6",
+            "affinity": "INTEGER",
+            "notNull": true
+          },
+          {
+            "fieldPath": "L6",
+            "columnName": "L6",
+            "affinity": "REAL"
+          },
+          {
+            "fieldPath": "H6",
+            "columnName": "H6",
+            "affinity": "REAL"
+          },
+          {
+            "fieldPath": "S7",
+            "columnName": "S7",
+            "affinity": "REAL",
+            "notNull": true
+          },
+          {
+            "fieldPath": "N7",
+            "columnName": "N7",
+            "affinity": "INTEGER",
+            "notNull": true
+          },
+          {
+            "fieldPath": "L7",
+            "columnName": "L7",
+            "affinity": "REAL"
+          },
+          {
+            "fieldPath": "H7",
+            "columnName": "H7",
+            "affinity": "REAL"
+          },
+          {
+            "fieldPath": "S8",
+            "columnName": "S8",
+            "affinity": "REAL",
+            "notNull": true
+          },
+          {
+            "fieldPath": "N8",
+            "columnName": "N8",
+            "affinity": "INTEGER",
+            "notNull": true
+          },
+          {
+            "fieldPath": "L8",
+            "columnName": "L8",
+            "affinity": "REAL"
+          },
+          {
+            "fieldPath": "H8",
+            "columnName": "H8",
+            "affinity": "REAL"
+          },
+          {
+            "fieldPath": "S9",
+            "columnName": "S9",
+            "affinity": "REAL",
+            "notNull": true
+          },
+          {
+            "fieldPath": "N9",
+            "columnName": "N9",
+            "affinity": "INTEGER",
+            "notNull": true
+          },
+          {
+            "fieldPath": "L9",
+            "columnName": "L9",
+            "affinity": "REAL"
+          },
+          {
+            "fieldPath": "H9",
+            "columnName": "H9",
+            "affinity": "REAL"
+          },
+          {
+            "fieldPath": "S10",
+            "columnName": "S10",
+            "affinity": "REAL",
+            "notNull": true
+          },
+          {
+            "fieldPath": "N10",
+            "columnName": "N10",
+            "affinity": "INTEGER",
+            "notNull": true
+          },
+          {
+            "fieldPath": "L10",
+            "columnName": "L10",
+            "affinity": "REAL"
+          },
+          {
+            "fieldPath": "H10",
+            "columnName": "H10",
+            "affinity": "REAL"
+          },
+          {
+            "fieldPath": "S11",
+            "columnName": "S11",
+            "affinity": "REAL",
+            "notNull": true
+          },
+          {
+            "fieldPath": "N11",
+            "columnName": "N11",
+            "affinity": "INTEGER",
+            "notNull": true
+          },
+          {
+            "fieldPath": "L11",
+            "columnName": "L11",
+            "affinity": "REAL"
+          },
+          {
+            "fieldPath": "H11",
+            "columnName": "H11",
+            "affinity": "REAL"
+          },
+          {
+            "fieldPath": "S12",
+            "columnName": "S12",
+            "affinity": "REAL",
+            "notNull": true
+          },
+          {
+            "fieldPath": "N12",
+            "columnName": "N12",
+            "affinity": "INTEGER",
+            "notNull": true
+          },
+          {
+            "fieldPath": "L12",
+            "columnName": "L12",
+            "affinity": "REAL"
+          },
+          {
+            "fieldPath": "H12",
+            "columnName": "H12",
+            "affinity": "REAL"
+          },
+          {
+            "fieldPath": "S13",
+            "columnName": "S13",
+            "affinity": "REAL",
+            "notNull": true
+          },
+          {
+            "fieldPath": "N13",
+            "columnName": "N13",
+            "affinity": "INTEGER",
+            "notNull": true
+          },
+          {
+            "fieldPath": "L13",
+            "columnName": "L13",
+            "affinity": "REAL"
+          },
+          {
+            "fieldPath": "H13",
+            "columnName": "H13",
+            "affinity": "REAL"
+          }
+        ],
+        "primaryKey": {
+          "autoGenerate": false,
+          "columnNames": [
+            "DeviceId",
+            "Width",
+            "T"
+          ]
+        }
+      },
+      {
+        "tableName": "flows",
+        "createSql": "CREATE TABLE IF NOT EXISTS `${TABLE_NAME}` (`DeviceId` TEXT NOT NULL, `Session` INTEGER NOT NULL, `t` INTEGER NOT NULL, `endMs` INTEGER NOT NULL, `sign` INTEGER NOT NULL, `wh` REAL NOT NULL, PRIMARY KEY(`DeviceId`, `Session`, `t`, `sign`))",
+        "fields": [
+          {
+            "fieldPath": "device",
+            "columnName": "DeviceId",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "session",
+            "columnName": "Session",
+            "affinity": "INTEGER",
+            "notNull": true
+          },
+          {
+            "fieldPath": "t",
+            "columnName": "t",
+            "affinity": "INTEGER",
+            "notNull": true
+          },
+          {
+            "fieldPath": "endMs",
+            "columnName": "endMs",
+            "affinity": "INTEGER",
+            "notNull": true
+          },
+          {
+            "fieldPath": "sign",
+            "columnName": "sign",
+            "affinity": "INTEGER",
+            "notNull": true
+          },
+          {
+            "fieldPath": "wh",
+            "columnName": "wh",
+            "affinity": "REAL",
+            "notNull": true
+          }
+        ],
+        "primaryKey": {
+          "autoGenerate": false,
+          "columnNames": [
+            "DeviceId",
+            "Session",
+            "t",
+            "sign"
+          ]
+        },
+        "indices": [
+          {
+            "name": "index_flows_DeviceId_endMs",
+            "unique": false,
+            "columnNames": [
+              "DeviceId",
+              "endMs"
+            ],
+            "orders": [],
+            "createSql": "CREATE INDEX IF NOT EXISTS `index_flows_DeviceId_endMs` ON `${TABLE_NAME}` (`DeviceId`, `endMs`)"
+          }
+        ]
+      }
+    ],
+    "setupQueries": [
+      "CREATE TABLE IF NOT EXISTS room_master_table (id INTEGER PRIMARY KEY,identity_hash TEXT)",
+      "INSERT OR REPLACE INTO room_master_table (id,identity_hash) VALUES(42, 'c5bdbe4c2826f86339f379e9c4d9ab3e')"
+    ]
+  }
+}

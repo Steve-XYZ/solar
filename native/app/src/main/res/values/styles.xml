@@ -1,0 +1,7 @@
+<resources>
+    <style name="Solar" parent="android:style/Theme.Material.Light.NoActionBar">
+        <item name="android:windowBackground">#F6F9FA</item>
+        <item name="android:colorAccent">#105FBD</item>
+        <item name="android:windowLightStatusBar">true</item>
+    </style>
+</resources>
