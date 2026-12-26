@@ -120,7 +120,7 @@ class SolarModel(
 
     // Viewing an imported device never provisions it for Bluetooth reconnection.
     fun showHistory(id: String) {
-        if (session.state.value.phase != BlePhase.IDLE || working.value) return
+        if (working.value || !session.selectOfflineHistory()) return
         selected.value = id
         prefs.edit().putString("historyDevice", id).apply()
     }

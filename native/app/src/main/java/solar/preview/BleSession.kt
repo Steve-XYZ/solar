@@ -84,6 +84,14 @@ class BleSession(
         }
     }
 
+    // A failed connection still identifies the attempted device until the user
+    // explicitly selects an offline history. Never cancel an active link here.
+    @Synchronized internal fun selectOfflineHistory(): Boolean {
+        if (!current.value.canSelectHistory) return false
+        if (current.value.phase != BlePhase.IDLE) idle("Sin conexión")
+        return true
+    }
+
     @Synchronized fun disconnect() {
         manual = true
         idle("Desconectado")

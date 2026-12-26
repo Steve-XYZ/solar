@@ -17,4 +17,4 @@ The recovery test seeds an interrupted startup marker in a test-only Application
 
 The midnight scenario creates a disposable SQLite database from the Android test fixture, opens it through the production import path, checks the same local instant on the dashboard and recent readings, recreates MainActivity, exercises Android Back, and verifies the stored UTC milliseconds. The host suite controls its test timezone for that scenario. It does not test the Android file picker.
 
-The separate multi-device scenario imports the complete synthetic .NET SQLite backup. It changes the offline history filter, verifies the selected device on the dashboard and recent page, and checks that no Bluetooth identity or reconnect setting was acquired from the backup.
+The separate multi-device scenario imports the complete synthetic .NET SQLite backup. It simulates Bluetooth permission denial, navigates back, changes the offline history filter, verifies the selected device on the dashboard and recent page, and checks that no Bluetooth identity or reconnect setting was acquired from the backup.

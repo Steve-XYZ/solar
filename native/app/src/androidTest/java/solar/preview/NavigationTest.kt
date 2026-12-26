@@ -4,6 +4,8 @@ import android.graphics.Bitmap
 import android.os.SystemClock
 import androidx.compose.ui.test.*
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
+import androidx.test.espresso.IdlingPolicies
+import java.util.concurrent.TimeUnit
 import androidx.test.platform.app.InstrumentationRegistry
 import java.io.File
 import kotlinx.coroutines.runBlocking
@@ -18,6 +20,26 @@ class NavigationTest {
     @get:Rule val compose = createAndroidComposeRule<MainActivity>()
     private val instrumentation = InstrumentationRegistry.getInstrumentation()
     private val app get() = instrumentation.targetContext.applicationContext as LabApplication
+
+    // Under software CPU emulation, setting up a new Compose window can exceed
+    // Espresso's idle timeout. Keep normal device policies unless requested.
+    private val resourcePolicy = IdlingPolicies.getDynamicIdlingResourceErrorPolicy()
+    private val masterPolicy = IdlingPolicies.getMasterIdlingPolicy()
+    private val softwareAvd = InstrumentationRegistry.getArguments().getString("softwareAvd") == "true"
+
+    @org.junit.Before fun configureTimeouts() {
+        if (softwareAvd) {
+            IdlingPolicies.setMasterPolicyTimeout(180, TimeUnit.SECONDS)
+            IdlingPolicies.setIdlingResourceTimeout(120, TimeUnit.SECONDS)
+        }
+    }
+
+    @org.junit.After fun restoreTimeouts() {
+        if (softwareAvd) {
+            IdlingPolicies.setIdlingResourceTimeout(resourcePolicy.idleTimeout, resourcePolicy.idleTimeoutUnit)
+            IdlingPolicies.setMasterPolicyTimeout(masterPolicy.idleTimeout, masterPolicy.idleTimeoutUnit)
+        }
+    }
 
     private fun click(label: String) {
         compose.onNodeWithText(label).performScrollTo().performClick()
@@ -112,8 +134,12 @@ class NavigationTest {
         click("Guardar JSON en la app")
         compose.waitUntil(30_000) { report.lastModified() > modified && report.length() > 0 }
         assertEquals("LAB", org.json.JSONObject(report.readText()).getJSONObject("Device").getString("DeviceId"))
+        // A long diagnostic confirmation can cover the lower settings rows.
+        compose.waitUntil(60_000) { model.message.value == null }
         compose.onNodeWithContentDescription("Volver").performClick()
+        waitFor("Modo oscuro")
         click("Datos locales")
+        waitFor("Lecturas recientes")
         capture("data")
         click("Lecturas recientes")
         waitFor("Potencia")

@@ -18,6 +18,8 @@ Use JDK 21, SDK platform 36 and build tools 36.0.0. The wrapper pins Gradle 8.13
 bash qa/host/render.sh
 ```
 
+For unaccelerated emulator runs, append `-Pandroid.testInstrumentationRunnerArguments.softwareAvd=true` to the connected test command to allow extra time for Espresso to reach idle. This changes test timeouts only.
+
 The app is in `app/build/outputs/apk/debug/app-debug.apk`. The instrumentation APK is for tests only. The integrated tests use a runner with a separate preferences file, database and synthetic transport. The [optional host suite](qa/host/README.md) injects a test application only inside a temporary build and records PNGs and semantics trees using Android 15 framework code and Robolectric native graphics. The packaged preview contains neither the replay transport nor seeded telemetry. The [parity matrix](PARITY.md) identifies the tests and remaining device work.
 
 ## Ownership and lifecycle

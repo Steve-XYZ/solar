@@ -17,6 +17,10 @@ data class BleState(
     val metrics: String = "",
     val profile: String = ""
 ) {
+    val canSelectHistory get() = when (phase) {
+        BlePhase.IDLE, BlePhase.DENIED, BlePhase.DISABLED, BlePhase.UNSUPPORTED, BlePhase.ERROR -> true
+        else -> false
+    }
     val connected get() = phase == BlePhase.CONNECTED || phase == BlePhase.DIAGNOSTIC
 }
 

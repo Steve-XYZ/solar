@@ -61,6 +61,7 @@ Reviewers scored the displayed interfaces, simulated flows, semantics and layout
 | Cell deviation | — | 8.8 |
 | Discharge heatmap | — | 8.6 |
 | Interrupted startup | — | 8.8 |
+| Offline history selector and device separation | — | 8.9 |
 
 The unsupported-adapter action now returns to the dashboard. A connection without an approved read profile leads to diagnostics. Narrow layouts use two rows of navigation when needed. Cell descriptions include rank, voltage and deviation. The chart selector names the active metric, period targets have more room and a narrow 24-hour chart identifies distinct calendar dates.
 

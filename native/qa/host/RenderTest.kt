@@ -291,9 +291,16 @@ class RenderTest {
             Assert.assertEquals(listOf("LAB-A", "LAB-B"), model.store.devicesWithHistory().first())
         }
         waitText("46 %")
+        click("Conectar")
+        app.radio.blocked = BlePhase.DENIED
+        model.session.scan()
+        waitText("Falta un permiso")
+        compose.onNodeWithContentDescription("Volver").performClick()
         click("Sistema")
         click("Datos locales")
         waitText("Historial por equipo")
+        Assert.assertEquals(BlePhase.DENIED, model.session.state.value.phase)
+        shot("43-history-after-denial")
         click("LAB-A")
         waitText("Equipo · LAB-A")
         shot("40-selected-history")

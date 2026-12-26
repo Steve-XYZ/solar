@@ -154,7 +154,7 @@ internal fun SystemPage(page: Page, model: SolarModel, snapshot: Snapshot, open:
             val days by model.days.collectAsStateWithLifecycle()
             var confirm by rememberSaveable { mutableStateOf(false) }
             val size by produceState<Long?>(null, working) { value = runCatching { model.store.size() }.getOrNull() }
-            if (ble.phase == BlePhase.IDLE) {
+            if (ble.canSelectHistory) {
                 val devices by remember { model.store.devicesWithHistory().catch {
                     model.message.value = "No se pudo consultar la lista de equipos."
                 } }.collectAsStateWithLifecycle(initialValue = emptyList())
@@ -165,7 +165,7 @@ internal fun SystemPage(page: Page, model: SolarModel, snapshot: Snapshot, open:
                     devices.forEach { id ->
                         FilterChip(current == id, { model.showHistory(id) },
                             { Text(id) }, enabled = !working,
-                            leadingIcon = if (id == current) {{ Icon(Icons.Default.Check, "Seleccionado") }} else null)
+                            leadingIcon = if (id == current) {{ Icon(Icons.Default.Check, null) }} else null)
                     }
                 }
             }

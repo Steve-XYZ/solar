@@ -198,6 +198,31 @@ class BleSessionTest {
         assertTrue(fake.links.single().closed)
     }
 
+    @Test fun selectingOfflineHistoryAfterFailureNeverStartsOrCancelsABluetoothLink() = runTest {
+        for (reason in listOf(BlePhase.UNSUPPORTED, BlePhase.DISABLED, BlePhase.DENIED, BlePhase.ERROR)) {
+            val fake = FakeTransport().apply {
+                if (reason == BlePhase.ERROR) scanError = true else blocked = reason
+            }
+            val session = session(fake)
+            session.scan()
+            assertFalse(session.selectOfflineHistory())
+            tick(60000)
+            assertEquals(reason, session.state.value.phase)
+            assertTrue(session.selectOfflineHistory())
+            assertEquals(BlePhase.IDLE, session.state.value.phase)
+            assertEquals("LAB-B", session.state.value.historyDevice("LAB-B"))
+            assertTrue(fake.links.isEmpty())
+        }
+        val session = session(FakeTransport())
+        session.connect(battery)
+        assertFalse(session.selectOfflineHistory())
+        tick(2000)
+        assertEquals(BlePhase.CONNECTED, session.state.value.phase)
+        assertFalse(session.selectOfflineHistory())
+        assertTrue(session.state.value.connected)
+        session.disconnect()
+    }
+
     @Test fun unsupportedAndDisabledNeverScanOrPoll() = runTest {
         for (reason in listOf(BlePhase.UNSUPPORTED, BlePhase.DISABLED, BlePhase.DENIED)) {
             val fake = FakeTransport().apply { blocked = reason }
