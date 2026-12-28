@@ -1,6 +1,28 @@
-# Solar Master 3 architecture
+# Solar Master architecture
 
-## Components
+## Native Android
+
+The [Android Studio project](../native/README.md) builds a separate preview. The main sources live under [solar.preview](../native/app/src/main/java/solar/preview). Data stays on the phone.
+
+| Responsibility | Implementation |
+|---|---|
+| Launch and UI | `MainActivity` starts Compose. `Solar` collects lifecycle-aware flows and manages navigation through Resumen, Energía, Celdas and Sistema. `StartupGuard` offers recovery if a previous launch stopped before the first dashboard frame and history query. |
+| Session and lifecycle | The application-scoped `SolarModel` owns one `BleSession`. It serializes connection attempts, retries, polling and teardown. Rotation retains the session. Stopping the activity closes the link unless the user opted into foreground monitoring for an established connection. |
+| Bluetooth | `AndroidBleTransport` handles scanning and GATT callbacks. `PaceQuery` restricts requests to the two [fixed read frames](../native/BLE.md). A connection without the verified profile can expose diagnostics only. System and cell readings have independent freshness checks. |
+| Storage | `Store` commits readings, aggregates and measured energy intervals together using Room. `EnergyDb` registers schema migrations. UTC milliseconds remain unchanged in storage. Dashboard and history use the phone’s local time. [Storage and import details](../native/STORAGE.md) |
+| Display and calculations | `Snapshot` distinguishes live, stale and saved readings. The dashboard suppresses stale estimates. Chart queries retain gaps. Calculator inputs describe a scenario and never become equipment commands. [Formulas and coverage](../native/PARITY.md) |
+
+## Boundaries to preserve
+
+- Keep test data and fake radios in the test and host harnesses. Use the [emulator and host tests](../native/README.md#build-and-verify) for changes to the app. A simulator cannot establish [physical compatibility](hardware-validation.md).
+- Keep the preview package, database and preferences separate from Solar 3. Users explicitly choose backup copies. Room upgrades cover preview databases only. When changing the schema, commit its generated JSON, register the migration and test reopening existing data.
+- The legacy update tooling targets the existing .NET identity and key. A new production installation or upgrade path requires separate approval and verification.
+
+## Legacy .NET MAUI implementation
+
+The remaining sections describe Solar 3.x, retained for [maintenance and recovery](updates.md).
+
+### Components
 
 `Core` owns the models, connection rules, sampling schedule, forecasting and energy integration. `Protocol.PaceEx` validates and decodes frames independently of Android. `App` connects .NET MAUI, native Android Bluetooth and sqlite-net-pcl. Repository tests run the production persistence code against temporary databases.
 
@@ -12,7 +34,7 @@ The forecast includes the direction of its recent power average. The dashboard w
 
 The old Microcharts implementation used categories, limited queries to 1,000 rows and lacked time-based inspection and min/max envelopes. The local Canvas renderer supports proportional millisecond axes, touch inspection, zoom, pan, gaps and extrema without an additional charting dependency.
 
-## BLE acquisition
+### BLE acquisition
 
 The app limits scan duration and can reconnect directly by device ID with consent. It requests high connection priority during setup, requests an MTU of 247 and returns to balanced priority. Android determines the negotiated parameters. Solar requires service FFF0 and checks FFF1, FFF2 and the CCCD against the [expected profile](protocol-discovery.md).
 
@@ -24,7 +46,7 @@ The view tracks `Timestamp` and `CellsAt` separately. A cell response updates th
 
 The transport limits connection attempts to three. Automatic reconnection waits 3, 6 and 12 seconds after a loss. One minute of data resets the retry budget. An explicit disconnect cancels reconnection. Stopping the window disconnects BLE unless the optional `connectedDevice` foreground service is active. The service is private, updates its notification every five seconds and does not restart after process death. It holds no CPU wake lock. Doze can interrupt collection.
 
-## Storage and retention
+### Storage and retention
 
 SQLite uses write-ahead logging, schema `user_version` 3 and composite indexes on device/time and session/time. Migration extends existing tables and generates aggregates once. It preserves legacy 2.x rows and leaves unobserved energy unknown. Design capacity recorded before 3.0 may reflect payload offset 13. Restarting marks previously open sessions as interrupted.
 
@@ -39,7 +61,7 @@ A queue of up to 128 entries batches writes over 1.05 seconds. Each transaction 
 
 Each field stores a sum, count, minimum and maximum. Averages use sample counts as weights. Buckets also retain first and last timestamps, energy in each direction and milliseconds covered. Further downsampling groups by time. The query rounds the start down to the first bucket boundary. A gap within a reduced bucket may appear as partial coverage.
 
-## Calculations
+### Calculations
 
 - **Power and energy.** Power in watts equals volts times amps. Within a session, the integrator uses trapezoids for positive intervals up to ten seconds. A linear zero crossing splits the interval into two triangles. Duplicate or older readings never advance the accumulator. Energy belongs to the ending timestamp, introducing up to ten seconds of uncertainty at day boundaries. The calendar groups UTC hourly buckets by their local start time.
 - **Equivalent full cycles.** Divide observed discharge by 7.68 kWh. Direction changes, gaps and reconnections split sessions. A discharge session alone cannot confirm grid status.
@@ -47,7 +69,7 @@ Each field stores a sum, count, minimum and maximum. Averages use sample counts 
 - **Forecast.** Use up to 30 recent readings in the same direction. When historical discharge for that hour exists, the runtime model weights recent average power at 80% and historical power at 20%. Charging estimates run to 100%. No estimate appears below 10 W. The range uses bounded relative deviation, with a 35% minimum for fewer than ten readings. Its confidence is qualitative.
 - **Advisories.** The dashboard flags 45 °C, 30 mV, power changes over 250 W between the last three readings and the preceding seven, and negative cell deviations over 15 mV in at least five intervals and over 25% of the range. The last rule depends on chart resolution. These thresholds have no protection function.
 
-## Android rendering and recovery
+### Android rendering and recovery
 
 A `NavigationPage` hosts the dashboard and stacks auxiliary XAML pages. Four tabs share one WebView. Its bounds account for system bars, cutouts and the keyboard. On the API 28 emulator, both Shell and NavigationPage reported 16,777,215 pixels per axis inside a 480 × 856 frame. WebView 66 attempted a 256 MiB bitmap. Version 3.0.1 constrains page measurements to the Android fragment and clears saturated native minimum sizes. Check native dimensions, text rows and bottom navigation after layout changes.
 

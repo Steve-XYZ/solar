@@ -1,47 +1,57 @@
-# Solar Master 3.1.0
+# Solar Master
 
-Solar Master is a read-only Android battery monitor for the MUST LP16-24300, an eight-cell LiFePO₄ battery rated at 25.6 V, 300 Ah and 7.68 kWh. It connects over Bluetooth Low Energy (BLE) and keeps your history on the phone. The app uses Spanish. This repository uses English and quotes the Spanish controls where you need to find them.
+Solar Master is a read-only Android monitor for the MUST LP16-24300, an eight-cell LiFePO₄ battery rated at 25.6 V, 300 Ah and 7.68 kWh. The interface is in Spanish. Readings and energy history stay on the phone.
 
-**Upgrading from 3.0.x?** [Install 3.1.0 without uninstalling](docs/updates.md). The original ARM64 installer had a startup defect. Clearing storage or uninstalling can erase your history.
+**Android development starts in [native/](native/README.md).** Open that directory in Android Studio for Kotlin, Jetpack Compose, Room, coroutines, Flow and Android Bluetooth LE. The repository's default branch is `master`.
 
-| Overview | Energy | Cells | System |
-|---|---|---|---|
-| ![Charge and power](docs/qa/solar31/resumen.png) | ![Energy history](docs/qa/solar31/energia.png) | ![Cell voltages](docs/qa/solar31/celdas-dark.png) | ![Device settings](docs/qa/solar31/sistema-dark.png) |
+| If you want to… | Start here |
+|---|---|
+| Develop or test Android | Build the native preview below. Its separate ID is `com.stevexyz.solarmaster.preview`. |
+| Keep using Solar Master 3.x | Keep the installed .NET MAUI app and its history. See [legacy updates and recovery](docs/updates.md) for `com.stevexyz.solarbmsmonitor`. |
+| Compare data in both apps | Use the [SQLite import guide](native/STORAGE.md). The two installations do not synchronize. |
 
-[Browse both themes, the scanner and missing-data states](design-qa.md#solar-master-31-visual-review). These screenshots use synthetic data. The [original delivery report](docs/delivery.md) records 3.0 benchmarks and limitations.
+**Release status.** The native debug APK installs alongside Solar 3. It cannot update the existing app. A production transition still needs [physical Galaxy S22 and battery checks](docs/hardware-validation.md) and a separately verified signing, upgrade, data recovery and rollback plan. Never uninstall Solar 3 or clear its storage to try the preview.
+
+## Build and run the native preview
+
+Use JDK 21, Android SDK platform 36 and Build Tools 36.0.0. Set `JAVA_HOME` and `ANDROID_HOME`. From the repository root on Linux or macOS, run
+
+```sh
+cd native
+./gradlew clean :app:assembleDebug :app:assembleDebugAndroidTest :app:testDebugUnitTest :app:lintDebug
+```
+
+The APK is `native/app/build/outputs/apk/debug/app-debug.apk` relative to the repository root. On Windows use `gradlew.bat`. For a disposable Android 8.0+ emulator, select it in Android Studio and run **app**, or run these commands from `native/` with only that emulator connected.
+
+```sh
+./gradlew :app:connectedDebugAndroidTest
+./gradlew :app:installDebug
+adb shell am start -a android.intent.action.MAIN -c android.intent.category.LAUNCHER -n com.stevexyz.solarmaster.preview/solar.preview.MainActivity
+```
+
+The clean app opens without data and waits for you to start discovery. Instrumentation uses a synthetic radio and isolated data. The [host suite](native/qa/host/README.md) renders the actual Compose screens with synthetic readings. See [architecture](docs/architecture.md), [feature coverage](native/PARITY.md) and the [BLE contract](native/BLE.md).
+
+For all automated checks that run without a device, use `scripts/check-android.sh` from the repository root on Linux. It checks the debug APK identity and launcher, Room schema changes, JVM tests, lint and Compose host scenarios. Run instrumentation separately on an emulator before merging changes to the app.
 
 ## Connect and read the battery
 
-1. Close other BLE apps using the battery. Tap **Buscar batería** on first launch or **Conectar** with saved readings. Choose the authorized `PC-*` device. Grant Bluetooth access and, on Android 11 or earlier, location access while using the app.
-2. In **Resumen** (Overview), check the charge level, direction, power, time estimate, reported health and cycles. Tap the time estimate for assumptions, power for the history or the device name to manage the connection. The provisional convention uses positive current for charging and negative current for discharge. After a disconnect, the app marks the last reading as stale. Alarm status remains unknown.
+1. Use one authorized reader at a time. Close the other Solar app and other BLE readers first. Tap **Buscar batería** on first launch or **Conectar** with saved readings. Tap **Iniciar búsqueda**. Grant Nearby Devices access on Android 12+ or location access on Android 11 and earlier. Choose the authorized `PC-*` device and tap **Conectar**.
+2. In **Resumen** (Overview), check the charge level, direction, power, time estimate, reported health and cycles. Tap the time estimate for assumptions, power for the history or the device name to manage the connection. The provisional convention uses positive current for charging and negative current for discharge. After a disconnect, the app labels the last reading as saved and hides the live forecast. Alarm status remains unknown.
 3. In **Energía** (Energy), choose a time range, tap the chart to inspect a reading, then zoom and pan. Consumption refers to battery-side discharge. Choose **Calculadora** to explore loads. Changing the reserve updates the runtime forecast on the dashboard.
 4. In **Celdas** (Cells), compare voltage extremes, deviations and temperature trends. Tap a cell for its history. A dash marks an unavailable reading without shifting the sensors. Look for persistent differences before drawing conclusions.
 5. In **Sistema** (System), enable automatic reconnection or start background monitoring for the current connection. Android may interrupt monitoring. History remains available without Bluetooth or internet access.
 
-## Back up your history
+## Bring history into the preview
 
-Save a SQLite backup to a trusted local folder under **Sistema → Datos locales**. The backup includes all devices and aggregates. CSV and JSON exports contain retained raw readings for the selected device. Restoring a Solar 3 backup requires confirmation, replaces the database, keeps the previous database in private storage and disables automatic reconnection.
+1. Disconnect and use **Sistema → Datos locales** in Solar 3 to save a SQLite backup outside the app. Keep the original file. CSV and JSON exports contain only one device’s retained readings.
+2. In the preview, open **Sistema → Datos locales → Seleccionar archivo** and choose a copy of the backup. The preview merges validated records into its own database and leaves automatic reconnect off. Permissions and preferences are separate.
+3. Compare **Historial por equipo** for multiple devices, recent timestamps and energy totals. See [backup compatibility and rollback](native/STORAGE.md) before importing. Solar 3 has different restore behavior and can replace its own database.
 
-## Build and test
+## Maintain Solar 3.x
 
-Use .NET 10 SDK 10.0.301 or a later 10.0 feature band, MAUI Android, JDK 21, Android SDK 36 and Build Tools 36.0.0. Set `JAVA_HOME` and `ANDROID_HOME`. The minimum supported Android version is 8.0 (API 26).
+The .NET MAUI solution in `src/` and `SolarBmsMonitor.sln` remains available for existing installations. Follow the [legacy build and recovery instructions](docs/updates.md) for this path. The original 3.0.0 ARM64 installer had a startup defect. Keep the installed package and its history intact.
 
-```bash
-dotnet workload install maui-android
-dotnet restore
-dotnet build src/SolarBmsMonitor.App -r android-x64 -p:EmbedAssembliesIntoApk=true
-dotnet test tests/SolarBmsMonitor.Tests
-dotnet format --verify-no-changes
-python3 tests/test_update.py
-SOLAR_BENCH=1 dotnet test tests/SolarBmsMonitor.Tests -c Release --logger 'console;verbosity=detailed'
-python3 tests/replay.py
-```
-
-The visual replay runs outside the app and requires Playwright for Python and `/usr/bin/chromium`. To [build an ARM64 update](docs/updates.md), use the original signing key and the last distributed APK.
-
-```bash
-scripts/build-update.sh /path/to/previous-release.apk
-```
+[Legacy screenshots](design-qa.md#solar-master-31-visual-review) use synthetic data. The [original delivery report](docs/delivery.md) records 3.0 benchmarks and limitations.
 
 ## Technical references
 
