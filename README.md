@@ -35,7 +35,7 @@ For all automated checks that run without a device, use `scripts/check-android.s
 
 ## Connect and read the battery
 
-1. Use one authorized reader at a time. Close the other Solar app and other BLE readers first. Tap **Buscar batería** on first launch or **Conectar** with saved readings. Choose the authorized `PC-*` device. Grant Bluetooth access and, on Android 11 or earlier, location access while using the app.
+1. Use one authorized reader at a time. Close the other Solar app and other BLE readers first. Tap **Buscar batería** on first launch or **Conectar** with saved readings. Tap **Iniciar búsqueda**. Grant Nearby Devices access on Android 12+ or location access on Android 11 and earlier. Choose the authorized `PC-*` device and tap **Conectar**.
 2. In **Resumen** (Overview), check the charge level, direction, power, time estimate, reported health and cycles. Tap the time estimate for assumptions, power for the history or the device name to manage the connection. The provisional convention uses positive current for charging and negative current for discharge. After a disconnect, the app labels the last reading as saved and hides the live forecast. Alarm status remains unknown.
 3. In **Energía** (Energy), choose a time range, tap the chart to inspect a reading, then zoom and pan. Consumption refers to battery-side discharge. Choose **Calculadora** to explore loads. Changing the reserve updates the runtime forecast on the dashboard.
 4. In **Celdas** (Cells), compare voltage extremes, deviations and temperature trends. Tap a cell for its history. A dash marks an unavailable reading without shifting the sensors. Look for persistent differences before drawing conclusions.

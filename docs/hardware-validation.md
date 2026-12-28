@@ -6,7 +6,7 @@ Use an authorized phone and battery under normal operating conditions. Never for
 
 Record the exact app commit, build, Android version and phone model. The preview installs alongside Solar 3. CI and fake radio tests leave these checks open.
 
-- On a Galaxy S22, verify the launcher, Nearby Devices denial and regrant, notification permission, TalkBack labels and focus, large fonts, rotation, process restart and the physical checks below. Confirm that system and cell readings keep refreshing after a diagnostic report.
+- On a Galaxy S22, verify the launcher, Nearby Devices denial and regrant, notification permission, TalkBack labels and focus, large fonts, rotation, process restart and the physical checks below. Confirm that system and cell readings keep refreshing after **Sistema → Diagnóstico → Guardar JSON en la app**. This saves a private report without opening a picker.
 - On a disposable test device, use a copy of a synthetic Solar 3 SQLite backup. Check [device separation and totals](../native/STORAGE.md), local time across midnight, duplicate import, settings and rollback. Verify the original installation still opens with its own history.
 - Before any production migration, separately verify the authorized package ID, signing certificate, version ordering and upgrade from each supported distributed build. Demonstrate data preservation, recovery from interruption and rollback on disposable installations. The preview cannot exercise an in-place update. Keep production release approval separate.
 
@@ -18,16 +18,16 @@ Record the exact app commit, build, Android version and phone model. The preview
 
 ## Capture the GATT profile
 
-1. Tap **Conectar**, grant Nearby Devices access and scan.
+1. Tap **Buscar batería** on first launch or **Conectar** with saved data. Tap **Iniciar búsqueda** and grant Nearby Devices access on Android 12+ or location access on older Android versions.
 2. Check the `PC-*` name, RSSI and available MAC address or identifier.
 3. Connect once and wait for discovery.
-4. In **Sistema → Diagnóstico → Exportar a archivo** in the preview, export JSON containing services, characteristics, properties, descriptors, MTU, timestamps and errors.
+4. In **Sistema → Diagnóstico → Exportar a archivo** in the preview, export JSON containing services, characteristics, properties, descriptors, MTU, timestamps and errors. The file picker may stop the foreground session. Reconnect before comparing readings if it did.
 5. Check FFF1 for Notify or Indicate and descriptor 2902. FFF2 must support a write type. The preview starts polling automatically after successful setup. If the required channel is absent, confirm that it stays in diagnostics only.
 
 ## Compare readings
 
 1. After verifying the channel, enable diagnostic capture and tap **Actualizar lectura** once.
-2. Export the JSON immediately.
+2. Use **Guardar JSON en la app** to check continued polling, then **Exportar a archivo** to save a copy while connected.
 3. Disconnect and close Solar.
 4. Open BMS-TOOL separately. Record the time, SOC, SOH, voltage, current, Ah, cycle count, all eight cell voltages and temperatures.
 5. Repeat at idle, during known charging and during known discharge.
