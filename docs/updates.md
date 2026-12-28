@@ -1,4 +1,29 @@
-# Solar Master updates and recovery
+# Solar Master 3.x · legacy .NET updates and recovery
+
+This guide applies only to the existing `com.stevexyz.solarbmsmonitor` installation. For current Android development, open [native/](../native/README.md). The separate native preview cannot update the .NET package. Never use its APK as a signing or version reference for these scripts.
+
+## Legacy development
+
+Run the following from the repository root when maintaining the .NET solution. The visual replay and benchmark commands are optional.
+
+Use .NET 10 SDK 10.0.301 or a later 10.0 feature band, MAUI Android, JDK 21, Android SDK 36 and Build Tools 36.0.0. Set `JAVA_HOME` and `ANDROID_HOME`. The minimum supported Android version is 8.0 (API 26).
+
+```bash
+dotnet workload install maui-android
+dotnet restore
+dotnet build src/SolarBmsMonitor.App -r android-x64 -p:EmbedAssembliesIntoApk=true
+dotnet test tests/SolarBmsMonitor.Tests
+dotnet format --verify-no-changes
+python3 tests/test_update.py
+SOLAR_BENCH=1 dotnet test tests/SolarBmsMonitor.Tests -c Release --logger 'console;verbosity=detailed'
+python3 tests/replay.py
+```
+
+The visual replay runs outside the app and requires Playwright for Python and `/usr/bin/chromium`. For an authorized legacy ARM64 update, use the original signing key and the last distributed APK.
+
+```bash
+scripts/build-update.sh /path/to/previous-release.apk
+```
 
 ## Install 3.1.0 over 3.0.x
 

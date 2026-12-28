@@ -2,9 +2,17 @@
 
 Use an authorized phone and battery under normal operating conditions. Never force a hazardous condition to generate a sample. Leave additional queries disabled.
 
+## Native preview release gate
+
+Record the exact app commit, build, Android version and phone model. The preview installs alongside Solar 3. CI and fake radio tests leave these checks open.
+
+- On a Galaxy S22, verify the launcher, Nearby Devices denial and regrant, notification permission, TalkBack labels and focus, large fonts, rotation, process restart and the physical checks below. Confirm that system and cell readings keep refreshing after a diagnostic report.
+- On a disposable test device, use a copy of a synthetic Solar 3 SQLite backup. Check [device separation and totals](../native/STORAGE.md), local time across midnight, duplicate import, settings and rollback. Verify the original installation still opens with its own history.
+- Before any production migration, separately verify the authorized package ID, signing certificate, version ordering and upgrade from each supported distributed build. Demonstrate data preservation, recovery from interruption and rollback on disposable installations. The preview cannot exercise an in-place update. Keep production release approval separate.
+
 ## Prepare the test
 
-1. Close BMS-TOOL completely and disable other BLE integrations. The BMS may support only one stable connection.
+1. Stop monitoring and close the other Solar installation, close BMS-TOOL completely and disable other BLE integrations. The BMS may support only one stable connection.
 2. Confirm that the MUST LP16-24300 is operating normally and that its physical protection works independently of Solar.
 3. Use a charged phone close to the battery. Avoid testing during wiring or protection changes.
 
@@ -13,8 +21,8 @@ Use an authorized phone and battery under normal operating conditions. Never for
 1. Tap **Conectar**, grant Nearby Devices access and scan.
 2. Check the `PC-*` name, RSSI and available MAC address or identifier.
 3. Connect once and wait for discovery.
-4. In **Sistema → Perfil GATT y tramas**, export JSON containing services, characteristics, properties, descriptors, MTU, timestamps and errors.
-5. Check FFF1 for Notify or Indicate and descriptor 2902. FFF2 must support a write type. Stop before requesting telemetry if any check fails.
+4. In **Sistema → Diagnóstico → Exportar a archivo** in the preview, export JSON containing services, characteristics, properties, descriptors, MTU, timestamps and errors.
+5. Check FFF1 for Notify or Indicate and descriptor 2902. FFF2 must support a write type. The preview starts polling automatically after successful setup. If the required channel is absent, confirm that it stays in diagnostics only.
 
 ## Compare readings
 
@@ -37,7 +45,7 @@ Require valid frames, consistent values and exactly eight cells under all three 
 
 ## Remaining acceptance checks
 
-- **Installation and radio.** Launch the signed ARM64 APK on a phone. Check permission handling on Android 12 and later and Android 11 and earlier. Verify the LP16-24300 GATT profile, negotiated MTU and 8S frames against BMS-TOOL.
+- **Installation and radio.** Launch the preview on the authorized phone. Check permission handling on Android 12 and later and Android 11 and earlier. Verify the LP16-24300 GATT profile, negotiated MTU and 8S frames against BMS-TOOL.
 - **Performance.** Measure launch to cached display, CCCD readiness to system data, and response receipt to display. Record p50, p95, p99, frequency, errors and coverage. Compare versions on the same phone. Use Android frame tracing to check smoothness.
 - **Connection lifecycle.** Repeat connect and disconnect. Check resource cleanup, permission denial and revocation, Bluetooth off and on, range loss, cancellation and opt-in reconnection. Check for duplicate sessions or energy integration across connections.
 - **Background lifecycle.** Test Home, lock, Doze and resume with the service both disabled and enabled. Check the notification and stop control. Terminate and restart the process. Verify stale readings and energy through the last committed batch.
