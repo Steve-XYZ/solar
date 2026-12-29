@@ -126,7 +126,9 @@ private fun History(store: Store, device: String, selectedCell: Int? = null, ins
         }
     }
     val data = load.data
-    val distribution = load.distribution.takeIf { load.zone == zone }
+    val distribution = load.distribution?.takeIf {
+        load.zone == zone && it.today == java.time.LocalDate.now(zone)
+    }
     if (distribution != null) DayTotals(distribution.daily[distribution.today])
     Panel {
         ChartPeriods(range) { if (it == range) retries++ else range = it }
@@ -151,7 +153,7 @@ private fun History(store: Store, device: String, selectedCell: Int? = null, ins
             Detail("Comparar periodos") { Comparisons(data) }
             Detail("Descarga por hora y día") { HourAndDay(distribution) }
             Detail("Sesiones de carga y descarga") { Sessions(data.sessions) }
-        } else {
+        } else if (!energy) {
             Detail("Desviación frente a la media") { CellMatrix(data) }
         }
     }

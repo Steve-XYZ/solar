@@ -169,8 +169,9 @@ private fun Shell(model: SolarModel) {
                             TextButton({ failed = false; retry++ }) { Text("Reintentar") }
                         }
                         when (page) {
-                            Page.HOME -> if (recent == null && snapshot.r == null)
-                                LinearProgressIndicator(Modifier.fillMaxWidth()) else Home(model, snapshot, { powerInspection++; open(Page.ENERGY) }, ::open)
+                            Page.HOME -> if (recent == null && snapshot.r == null) {
+                                if (LocalTabVisible.current) LinearProgressIndicator(Modifier.fillMaxWidth())
+                            } else Home(model, snapshot, { powerInspection++; open(Page.ENERGY) }, ::open)
                             Page.ENERGY -> EnergyScreen(model.store, snapshot.r, reserve, model::reserve, snapshot.status, powerInspection, snapshot.r?.device ?: snapshot.historyDevice)
                             Page.CELLS -> Cells(model.store, snapshot) { open(Page.CONNECT) }
                             Page.CONNECT -> Connection(model, ble, working) { open(it ?: origin) }
