@@ -2,7 +2,7 @@
 
 This is the primary Android development project. It builds a separate Kotlin preview for observing a MUST LP16-24300 over Bluetooth LE. Open this directory in Android Studio and select JDK 21 for Gradle. The existing .NET solution, MAUI application, Android ID, signing path and release scripts remain independent.
 
-**Installation** uses `com.stevexyz.solarmaster.preview`, version `4.0.0-preview.1` (1), Android 8.0 or later. The APK is a debug build. It requires no production keystore, pairing credentials, accounts, Internet permission or storage permission. Keep the working Solar 3 installation. An APK produced by another developer may have a different debug certificate. Back up the preview before changing installations.
+**Installation** uses `com.stevexyz.solarmaster.preview`, version `4.0.0-preview.2` (2), Android 8.0 or later. The APK is a debug build. It requires no production keystore, pairing credentials, accounts, Internet permission or storage permission. Keep the working Solar 3 installation. An APK produced by another developer may have a different debug certificate. Back up the preview before changing installations.
 
 **Migration** is optional. Read [STORAGE.md](STORAGE.md) before importing. Use a copy exported from Solar 3, preserve the original and check the imported equipment, time and totals. Disconnect before making or importing a complete backup. The two installations do not synchronize.
 

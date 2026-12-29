@@ -38,7 +38,7 @@ internal fun Home(model: SolarModel, snap: Snapshot, power: () -> Unit, open: (P
         if (snap.ble.connected) {
             Heading("Resumen", true)
             Panel {
-                if (snap.ble.phase == BlePhase.CONNECTED) LinearProgressIndicator(Modifier.fillMaxWidth())
+                if (snap.ble.phase == BlePhase.CONNECTED && LocalTabVisible.current) LinearProgressIndicator(Modifier.fillMaxWidth())
                 Text(snap.ble.message)
                 TextButton({ open(Page.DIAG) }) { Text("Ver diagnóstico") }
             }

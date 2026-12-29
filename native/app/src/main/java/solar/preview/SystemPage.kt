@@ -66,13 +66,13 @@ internal fun SystemPage(page: Page, model: SolarModel, snapshot: Snapshot, open:
     val auto by model.auto.collectAsStateWithLifecycle()
     val dark by model.dark.collectAsStateWithLifecycle()
     val working by model.working.collectAsStateWithLifecycle()
-    val notify = rememberLauncherForActivityResult(RequestPermission()) {
+    val notify = rememberLauncherForActivityResult(remember { RequestPermission() }) {
         if (it) model.monitor() else model.message.value = "Permite las notificaciones para monitorizar en segundo plano."
     }
     var document by rememberSaveable { mutableStateOf(Document.HISTORY) }
     var device by rememberSaveable { mutableStateOf("") }
     val scope = rememberCoroutineScope()
-    val picker = rememberLauncherForActivityResult(StartActivityForResult()) { result ->
+    val picker = rememberLauncherForActivityResult(remember { StartActivityForResult() }) { result ->
         if (result.resultCode == android.app.Activity.RESULT_OK) {
             result.data?.data?.let { model.document(it, document, device) }
         } else if (document == Document.REPORT) model.discardReport()

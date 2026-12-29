@@ -43,7 +43,7 @@ internal enum class Page(val label: String) {
 internal fun Solar(model: SolarModel) {
     val dark by model.dark.collectAsStateWithLifecycle()
     val activity = androidx.activity.compose.LocalActivity.current
-    SideEffect {
+    LaunchedEffect(activity, dark) {
         activity?.window?.let { window ->
             val controller = WindowCompat.getInsetsController(window, window.decorView)
             controller.isAppearanceLightStatusBars = !dark
@@ -87,11 +87,12 @@ private fun Shell(model: SolarModel) {
     var origin by rememberSaveable { mutableStateOf(Page.HOME) }
     val scroll = rememberSaveableStateHolder()
     val snackbar = remember { SnackbarHostState() }
-    val now by produceState(System.currentTimeMillis(), ble.reading?.time, page) {
-        value = System.currentTimeMillis()
+    val now by produceState(System.currentTimeMillis(), ble.reading?.time, ble.reading?.cellsTime) {
         if (ble.reading != null) repeat(11) { delay(1000); value = System.currentTimeMillis() }
     }
-    val snapshot = Snapshot(ble, saved, maxOf(now, System.currentTimeMillis()), device)
+    val snapshot = remember(ble, saved, now, device) {
+        Snapshot(ble, saved, maxOf(now, System.currentTimeMillis()), device)
+    }
     val sample = ble.reading
     LaunchedEffect(sample?.time) {
         if (sample != null && snapshot.live) {
@@ -100,7 +101,6 @@ private fun Shell(model: SolarModel) {
         }
     }
     val primary = page.ordinal < 4
-    val empty = snapshot.r == null && page == Page.HOME && !ble.connected
     fun open(dest: Page) {
         if (primary) origin = page
         if (page == Page.CONNECT && dest != Page.CONNECT) model.session.cancelScan()
@@ -124,54 +124,58 @@ private fun Shell(model: SolarModel) {
         contentWindowInsets = WindowInsets.safeDrawing
     ) { insets ->
         Box(Modifier.fillMaxSize().padding(insets), contentAlignment = Alignment.TopCenter) {
-            scroll.SaveableStateProvider(page.name) {
-                Column(Modifier.widthIn(max = 640.dp).fillMaxSize().verticalScroll(key(if (page == Page.ENERGY) powerInspection else 0) { rememberScrollState() })
-                    .padding(horizontal = 19.dp).padding(top = 10.dp, bottom = 32.dp),
-                    verticalArrangement = Arrangement.spacedBy(14.dp)) {
-                    if (primary) {
-                        FlowRow(Modifier.fillMaxWidth().heightIn(min = 48.dp),
-                            horizontalArrangement = Arrangement.SpaceBetween,
-                            itemVerticalAlignment = Alignment.CenterVertically) {
-                            Brand()
-                            if (!empty) {
-                                OutlinedButton({ open(Page.CONNECT) }, Modifier.heightIn(min = 48.dp),
-                                    border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
-                                    colors = ButtonDefaults.outlinedButtonColors(
-                                        containerColor = MaterialTheme.colorScheme.surface,
-                                        contentColor = MaterialTheme.colorScheme.onSurface)) {
-                                    if (ble.connected) Text("● ", color = MaterialTheme.colorScheme.tertiary)
-                                    Text(when (ble.phase) {
-                                        BlePhase.CONNECTED -> ble.device?.name ?: "Conectada"
-                                        BlePhase.DIAGNOSTIC -> "Solo diagnóstico"
-                                        BlePhase.CONNECTING, BlePhase.RETRYING -> "Conectando…"
-                                        else -> "Conectar"
-                                    })
-                                    Icon(Icons.AutoMirrored.Filled.KeyboardArrowRight, null, Modifier.size(18.dp))
+            PrimaryTabs(page, snapshot) { page, snapshot ->
+                val ble = snapshot.ble
+                val empty = snapshot.r == null && page == Page.HOME && !ble.connected
+                scroll.SaveableStateProvider(page.name) {
+                    Column(Modifier.widthIn(max = 640.dp).fillMaxSize().verticalScroll(key(if (page == Page.ENERGY) powerInspection else 0) { rememberScrollState() })
+                        .padding(horizontal = 19.dp).padding(top = 10.dp, bottom = 32.dp),
+                        verticalArrangement = Arrangement.spacedBy(14.dp)) {
+                        if (primary) {
+                            FlowRow(Modifier.fillMaxWidth().heightIn(min = 48.dp),
+                                horizontalArrangement = Arrangement.SpaceBetween,
+                                itemVerticalAlignment = Alignment.CenterVertically) {
+                                Brand()
+                                if (!empty) {
+                                    OutlinedButton({ open(Page.CONNECT) }, Modifier.heightIn(min = 48.dp),
+                                        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
+                                        colors = ButtonDefaults.outlinedButtonColors(
+                                            containerColor = MaterialTheme.colorScheme.surface,
+                                            contentColor = MaterialTheme.colorScheme.onSurface)) {
+                                        if (ble.connected) Text("● ", color = MaterialTheme.colorScheme.tertiary)
+                                        Text(when (ble.phase) {
+                                            BlePhase.CONNECTED -> ble.device?.name ?: "Conectada"
+                                            BlePhase.DIAGNOSTIC -> "Solo diagnóstico"
+                                            BlePhase.CONNECTING, BlePhase.RETRYING -> "Conectando…"
+                                            else -> "Conectar"
+                                        })
+                                        Icon(Icons.AutoMirrored.Filled.KeyboardArrowRight, null, Modifier.size(18.dp))
+                                    }
                                 }
                             }
-                        }
-                        if (ble.phase !in listOf(BlePhase.CONNECTED, BlePhase.IDLE, BlePhase.UNSUPPORTED) ||
-                            ble.message.contains("no se pudo") || ble.message.contains("inválida")) {
-                            Panel(Modifier.clickable { open(Page.CONNECT) }) {
-                                Text(ble.message, Modifier.semantics { liveRegion = LiveRegionMode.Polite })
+                            if (ble.phase !in listOf(BlePhase.CONNECTED, BlePhase.IDLE, BlePhase.UNSUPPORTED) ||
+                                ble.message.contains("no se pudo") || ble.message.contains("inválida")) {
+                                Panel(Modifier.clickable { open(Page.CONNECT) }) {
+                                    Text(ble.message, Modifier.semantics { liveRegion = LiveRegionMode.Polite })
+                                }
                             }
+                        } else Row(verticalAlignment = Alignment.CenterVertically) {
+                            IconButton({ back() }) { Icon(Icons.AutoMirrored.Filled.ArrowBack, "Volver") }
+                            Heading(page.label)
                         }
-                    } else Row(verticalAlignment = Alignment.CenterVertically) {
-                        IconButton({ back() }) { Icon(Icons.AutoMirrored.Filled.ArrowBack, "Volver") }
-                        Heading(page.label)
-                    }
-                    if (working) LinearProgressIndicator(Modifier.fillMaxWidth())
-                    if (failed) Panel {
-                        Text("No se pudo abrir el historial. Comprueba el espacio disponible.")
-                        TextButton({ failed = false; retry++ }) { Text("Reintentar") }
-                    }
-                    when (page) {
-                        Page.HOME -> if (recent == null && snapshot.r == null)
-                            LinearProgressIndicator(Modifier.fillMaxWidth()) else Home(model, snapshot, { powerInspection++; open(Page.ENERGY) }, ::open)
-                        Page.ENERGY -> EnergyScreen(model.store, snapshot.r, reserve, model::reserve, snapshot.status, powerInspection, snapshot.r?.device ?: device)
-                        Page.CELLS -> Cells(model.store, snapshot) { open(Page.CONNECT) }
-                        Page.CONNECT -> Connection(model, ble, working) { open(it ?: origin) }
-                        else -> SystemPage(page, model, snapshot, ::open)
+                        if (working && LocalTabVisible.current) LinearProgressIndicator(Modifier.fillMaxWidth())
+                        if (failed) Panel {
+                            Text("No se pudo abrir el historial. Comprueba el espacio disponible.")
+                            TextButton({ failed = false; retry++ }) { Text("Reintentar") }
+                        }
+                        when (page) {
+                            Page.HOME -> if (recent == null && snapshot.r == null)
+                                LinearProgressIndicator(Modifier.fillMaxWidth()) else Home(model, snapshot, { powerInspection++; open(Page.ENERGY) }, ::open)
+                            Page.ENERGY -> EnergyScreen(model.store, snapshot.r, reserve, model::reserve, snapshot.status, powerInspection, snapshot.r?.device ?: snapshot.historyDevice)
+                            Page.CELLS -> Cells(model.store, snapshot) { open(Page.CONNECT) }
+                            Page.CONNECT -> Connection(model, ble, working) { open(it ?: origin) }
+                            else -> SystemPage(page, model, snapshot, ::open)
+                        }
                     }
                 }
             }

@@ -71,7 +71,13 @@ fun CellHistory(store: Store, reading: Reading?, selectedCellIndex: Int, inspect
     History(store, reading.device, selectedCellIndex, inspection)
 }
 
-private data class Load(val data: ChartData? = null, val failed: Boolean = false)
+private data class Load(
+    val data: ChartData? = null,
+    val distribution: Distribution? = null,
+    val zone: ZoneId? = null,
+    val retry: Int = 0,
+    val failed: Boolean = false,
+)
 
 @Composable
 private fun History(store: Store, device: String, selectedCell: Int? = null, inspection: Int = 0) = key(device) {
@@ -79,13 +85,24 @@ private fun History(store: Store, device: String, selectedCell: Int? = null, ins
     var retries by remember { mutableIntStateOf(0) }
     val owner = LocalLifecycleOwner.current
     val energy = selectedCell == null
-    val load by produceState(Load(), range, retries, owner) {
-        value = value.copy(failed = false)
+    val zone = ZoneId.systemDefault()
+    val load by produceState(Load(), range, retries, owner, zone) {
         owner.lifecycle.repeatOnLifecycle(Lifecycle.State.STARTED) {
             while (currentCoroutineContext().isActive) {
                 try {
                     val requested = range
                     val now = System.currentTimeMillis()
+                    // A tab returning inside the normal chart refresh interval can
+                    // reuse its current period. Do not reset the deadline on each tap.
+                    val last = value
+                    val prior = last.data
+                    if (prior != null && prior.hours == requested && last.zone == zone &&
+                        !last.failed && last.retry == retries && now - prior.at in 0L until 30_000L &&
+                        (!energy || last.distribution?.today == java.time.LocalDate.now(zone))) {
+                        delay(30_000L - (now - prior.at))
+                        continue
+                    }
+                    if (last.failed) value = last.copy(failed = false)
                     val result = withContext(Dispatchers.IO) {
                         val points = store.range(device, requested, now)
                         if (energy) ChartData(
@@ -95,7 +112,10 @@ private fun History(store: Store, device: String, selectedCell: Int? = null, ins
                             if (requested == 0) points else store.range(device, 0, now),
                         ) else ChartData(now, requested, points)
                     }
-                    value = Load(result)
+                    val totals = if (energy) withContext(Dispatchers.Default) {
+                        result.distribution(zone)
+                    } else null
+                    value = Load(result, totals, zone, retries)
                 } catch (e: CancellationException) {
                     throw e
                 } catch (_: Exception) {
@@ -106,8 +126,7 @@ private fun History(store: Store, device: String, selectedCell: Int? = null, ins
         }
     }
     val data = load.data
-    val zone = ZoneId.systemDefault()
-    val distribution = remember(data, zone) { if (energy) data?.distribution(zone) else null }
+    val distribution = load.distribution.takeIf { load.zone == zone }
     if (distribution != null) DayTotals(distribution.daily[distribution.today])
     Panel {
         ChartPeriods(range) { if (it == range) retries++ else range = it }
@@ -118,7 +137,7 @@ private fun History(store: Store, device: String, selectedCell: Int? = null, ins
                 OutlinedButton(onClick = { retries++ }) { Text("Reintentar consulta") }
             }
             data?.hours != range -> {
-                LinearProgressIndicator(Modifier.fillMaxWidth())
+                if (LocalTabVisible.current) LinearProgressIndicator(Modifier.fillMaxWidth())
                 val previous = data?.let { " Se muestra el periodo ${periods[it.hours]}." }.orEmpty()
                 ChartNote("Consultando historial…$previous")
             }
