@@ -5,6 +5,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.layout.Layout
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.LifecycleOwner
 import androidx.lifecycle.LifecycleRegistry
 import androidx.lifecycle.compose.LocalLifecycleOwner
@@ -25,12 +26,6 @@ internal fun PrimaryTabs(
         content(selected, snapshot)
         return
     }
-    val parent = LocalLifecycleOwner.current
-    val paused = remember {
-        object : LifecycleOwner {
-            override val lifecycle = LifecycleRegistry(this).apply { currentState = Lifecycle.State.CREATED }
-        }
-    }
     val visited = remember { mutableSetOf<Page>() }
     SideEffect { visited.add(selected) }
     for (page in Page.entries.take(4)) {
@@ -44,7 +39,7 @@ internal fun PrimaryTabs(
             val shown = if (visible) snapshot else last.value
             CompositionLocalProvider(
                 LocalTabVisible provides visible,
-                LocalLifecycleOwner provides if (visible) parent else paused,
+                LocalLifecycleOwner provides rememberTabOwner(visible),
             ) {
                 Layout(
                     content = { content(page, shown) },
@@ -58,4 +53,38 @@ internal fun PrimaryTabs(
             }
         }
     }
+}
+
+// LocalLifecycleOwner is a static composition local. Replacing it on each tap
+// would recompose every descendant of both pages, including all text and charts.
+// Keep one owner per visited tab and cap hidden pages at CREATED instead.
+@Composable
+private fun rememberTabOwner(visible: Boolean): LifecycleOwner {
+    val parent = LocalLifecycleOwner.current.lifecycle
+    val owner = remember(parent) {
+        object : LifecycleOwner {
+            override val lifecycle = LifecycleRegistry(this)
+            var active = false
+            fun sync() {
+                val state = parent.currentState
+                lifecycle.currentState = if (active) state else minOf(state, Lifecycle.State.CREATED)
+            }
+        }
+    }
+    DisposableEffect(owner) {
+        val observer = LifecycleEventObserver { _, _ -> owner.sync() }
+        parent.addObserver(observer)
+        onDispose {
+            parent.removeObserver(observer)
+            if (owner.lifecycle.currentState != Lifecycle.State.INITIALIZED)
+                owner.lifecycle.currentState = Lifecycle.State.DESTROYED
+        }
+    }
+    SideEffect {
+        if (owner.active != visible) {
+            owner.active = visible
+            owner.sync()
+        }
+    }
+    return owner
 }

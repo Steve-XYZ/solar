@@ -56,7 +56,7 @@ fun EnergyScreen(
         Text("Calcular autonomía", Modifier.weight(1f))
         Icon(Icons.Default.KeyboardArrowDown, null)
     }
-    scenarioKey?.let { key ->
+    if (LocalTabVisible.current) scenarioKey?.let { key ->
         saved.SaveableStateProvider(key) {
             Calculator(reading?.takeIf { it.device == key }, reserve, onReserveChange) { scenarioKey = null }
         }

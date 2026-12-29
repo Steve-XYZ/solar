@@ -81,6 +81,7 @@ private fun Shell(model: SolarModel) {
         withFrameNanos { }
         startup?.visible()
     }
+    val cachePending = recent == null
     val saved = recent?.firstOrNull()
     var page by rememberSaveable { mutableStateOf(Page.HOME) }
     var powerInspection by rememberSaveable { mutableIntStateOf(0) }
@@ -169,7 +170,7 @@ private fun Shell(model: SolarModel) {
                             TextButton({ failed = false; retry++ }) { Text("Reintentar") }
                         }
                         when (page) {
-                            Page.HOME -> if (recent == null && snapshot.r == null) {
+                            Page.HOME -> if (cachePending && snapshot.r == null) {
                                 if (LocalTabVisible.current) LinearProgressIndicator(Modifier.fillMaxWidth())
                             } else Home(model, snapshot, { powerInspection++; open(Page.ENERGY) }, ::open)
                             Page.ENERGY -> EnergyScreen(model.store, snapshot.r, reserve, model::reserve, snapshot.status, powerInspection, snapshot.r?.device ?: snapshot.historyDevice)

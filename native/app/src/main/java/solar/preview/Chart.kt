@@ -72,7 +72,7 @@ internal fun HistoryChart(data: ChartData, selectedCell: Int?, inspection: Int) 
             Text(metric.label, Modifier.weight(1f), color = MaterialTheme.colorScheme.onSurface)
             Icon(Icons.Default.KeyboardArrowDown, null)
         }
-        DropdownMenu(expanded = menu, onDismissRequest = { menu = false }) {
+        DropdownMenu(expanded = menu && LocalTabVisible.current, onDismissRequest = { menu = false }) {
             metrics.forEachIndexed { i, option ->
                 DropdownMenuItem(text = { Text(option.label) }, modifier = Modifier.semantics { selected = i == index },
                     onClick = { index = i; menu = false })
