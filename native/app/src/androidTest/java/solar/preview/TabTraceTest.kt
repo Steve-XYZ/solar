@@ -1,6 +1,11 @@
 package solar.preview
 
 import android.content.Intent
+import android.graphics.Canvas
+import android.graphics.Color
+import android.graphics.Paint
+import android.os.Build
+import androidx.compose.ui.geometry.Offset
 import android.os.Handler
 import android.os.HandlerThread
 import android.os.Looper
@@ -33,6 +38,8 @@ class TabTraceTest {
     private val tracing = AtomicBoolean(false)
     private val log = "SolarTabs"
     private lateinit var activity: MainActivity
+    private lateinit var centers: Map<Int, Offset>
+    private var reference: Reference? = null
     private val decor get() = activity.window.decorView
 
     private fun View.root(): RootForTest? {
@@ -45,6 +52,35 @@ class TabTraceTest {
         if (config.getOrNull(SemanticsProperties.Role) == Role.Tab &&
             config.getOrNull(SemanticsProperties.Text)?.firstOrNull()?.text in labels) return listOf(this)
         return children.flatMap { it.tabs() }
+    }
+
+    // Match the same window, display, touch locations, dispatch and draw listener
+    // without Compose, Room or a chart. Repaint the entire native surface on input.
+    private inner class Reference : View(activity) {
+        var chosen = 0
+        private val ink = Paint(Paint.ANTI_ALIAS_FLAG).apply { textSize = 28f }
+        override fun onTouchEvent(event: MotionEvent): Boolean {
+            if (event.action == MotionEvent.ACTION_UP) {
+                chosen = centers.minBy { (_, pt) ->
+                    val dx = pt.x - event.rawX
+                    val dy = pt.y - event.rawY
+                    dx * dx + dy * dy
+                }.key
+                invalidate()
+                performClick()
+            }
+            return true
+        }
+
+        override fun performClick(): Boolean {
+            super.performClick()
+            return true
+        }
+
+        override fun onDraw(canvas: Canvas) {
+            canvas.drawColor(if (chosen % 2 == 0) Color.WHITE else Color.LTGRAY)
+            canvas.drawText(labels[chosen], 24f, 100f, ink)
+        }
     }
 
     // Generate deterministic full-day minute buckets and three months of hourly summaries.
@@ -84,23 +120,19 @@ class TabTraceTest {
         val start = uptimeMillis()
         val last = start + (order.size - 1) * 90
         main.post {
-            val owner = requireNotNull(decor.root()).semanticsOwner
-            val tabs = owner.rootSemanticsNode.tabs().associateBy {
-                labels.indexOf(it.config[SemanticsProperties.Text].first().text)
-            }
-            check(tabs.size == 4)
-            val coords = tabs.mapValues { it.value.boundsInWindow.center }
+            val owner = if (reference == null) requireNotNull(decor.root()).semanticsOwner else null
+            var acknowledged = 0L
             var delivered = 0
             var lag = 0L
             val listener = object : ViewTreeObserver.OnDrawListener {
                 override fun onDraw() {
                     if (delivered != order.size || done.count == 0L) return
                     val timestamp = uptimeMillis()
-                    val selected = owner.rootSemanticsNode.tabs().singleOrNull {
-                        it.config.getOrNull(SemanticsProperties.Selected) == true
-                    } ?: return
-                    if (selected.config[SemanticsProperties.Text].first().text != labels[order.last()]) return
-                    Log.i(log,"SWITCH $phase ${order.last()} ${timestamp-last} $lag ${timestamp-start}")
+                    val selected = reference?.chosen ?: owner!!.rootSemanticsNode.tabs()
+                        .singleOrNull { it.config.getOrNull(SemanticsProperties.Selected) == true }
+                        ?.let { labels.indexOf(it.config[SemanticsProperties.Text].first().text) }
+                    if (selected != order.last()) return
+                    Log.i(log,"SWITCH $phase $selected ${timestamp-last} $lag $acknowledged")
                     decor.post { decor.viewTreeObserver.removeOnDrawListener(this) }
                     done.countDown()
                 }
@@ -110,8 +142,9 @@ class TabTraceTest {
                 val due = start + i*90
                 main.postAtTime({
                     lag = maxOf(lag, uptimeMillis() - due)
-                    val point = coords.getValue(target)
+                    val point = centers.getValue(target)
                     event(point.x, point.y)
+                    acknowledged = uptimeMillis() - due
                     delivered++
                     decor.postInvalidateOnAnimation()
                 }, due)
@@ -127,9 +160,14 @@ class TabTraceTest {
         val worker = HandlerThread("frame-events").apply { start() }
         val handler = Handler(worker.looper)
         val listener = Window.OnFrameMetricsAvailableListener { _, frame, dropped ->
-            if (tracing.get()) {
+            if (args.getString("sample") != "true" || tracing.get()) {
                 fun ms(id: Int) = frame.getMetric(id) / 1_000_000
-                Log.i(log, "FRAME ${ms(FrameMetrics.TOTAL_DURATION)} ${ms(FrameMetrics.LAYOUT_MEASURE_DURATION)} ${ms(FrameMetrics.DRAW_DURATION)} $dropped")
+                val gpu = if (Build.VERSION.SDK_INT >= 31) ms(FrameMetrics.GPU_DURATION) else -1
+                Log.i(log, "FRAME ${ms(FrameMetrics.INTENDED_VSYNC_TIMESTAMP)} ${ms(FrameMetrics.TOTAL_DURATION)} " +
+                    "${ms(FrameMetrics.LAYOUT_MEASURE_DURATION)} ${ms(FrameMetrics.DRAW_DURATION)} " +
+                    "${ms(FrameMetrics.SYNC_DURATION)} ${ms(FrameMetrics.COMMAND_ISSUE_DURATION)} " +
+                    "${ms(FrameMetrics.SWAP_BUFFERS_DURATION)} $gpu $dropped")
+
             }
         }
         val sampler = object : Runnable {
@@ -152,22 +190,63 @@ class TabTraceTest {
                     activity = it
                     it.window.addOnFrameMetricsAvailableListener(listener, handler)
                 }
+                // Resolve targets once, outside the response clock. Wait for actual
+                // saved data so first visits cannot race the empty onboarding page.
+                val ready = CountDownLatch(1)
+                scenario.onActivity {
+                    val owner = requireNotNull(decor.root()).semanticsOwner
+                    fun SemanticsNode.hasSaved(): Boolean =
+                        config.getOrNull(SemanticsProperties.Text)?.any { it.text.contains("Lectura guardada") } == true ||
+                            children.any { it.hasSaved() }
+                    val checkReady = object : ViewTreeObserver.OnDrawListener {
+                        override fun onDraw() {
+                            if (ready.count == 0L) return
+                            val root = owner.rootSemanticsNode
+                            if (!root.hasSaved()) return
+                            centers = root.tabs().associate {
+                                labels.indexOf(it.config[SemanticsProperties.Text].first().text) to it.boundsInWindow.center
+                            }
+                            if (centers.size == 4) {
+                                decor.post { decor.viewTreeObserver.removeOnDrawListener(this) }
+                                ready.countDown()
+                            }
+                        }
+                    }
+                    decor.viewTreeObserver.addOnDrawListener(checkReady)
+                    decor.invalidate()
+                }
+                check(ready.await(60, TimeUnit.SECONDS)) { "No saved dashboard" }
                 if (args.getString("sample") == "true") handler.post(sampler)
+                Log.i(log,"PHASE warm ${uptimeMillis()}")
                 for (i in listOf(1,2,3,0)) switch("warm",listOf(i))
-                for (mode in listOf("saved","live")) {
+                val modes = if (args.getString("reference") == "true") listOf("saved", "live", "native")
+                    else listOf("saved", "live")
+                for (mode in modes) {
+                    Log.i(log,"PHASE setup ${uptimeMillis()}")
+                    if (mode == "native") {
+                        model.session.disconnect()
+                        scenario.onActivity {
+                            reference = Reference().also { view -> it.setContentView(view) }
+                        }
+                        InstrumentationRegistry.getInstrumentation().waitForIdleSync()
+                    }
                     if (mode == "live") {
                         model.session.connect(BleDevice("PC-5C0A","LAB",-51))
                         runBlocking { withTimeout(60000) { model.session.state.first { it.reading?.cells?.size == 8 } } }
                     }
                     val first = model.session.state.value.reading?.time
                     Log.i(log,"START $mode $first")
+                    Log.i(log,"PHASE $mode ${uptimeMillis()}")
                     tracing.set(true)
-                    for (i in listOf(1,2,3,0,2,1,0,3,2,0,1,3)) switch(mode,listOf(i))
-                    for (end in listOf(0,1,2,3,0)) switch("$mode-burst", List(8) { (it + end + 1) % 4 })
+                    repeat(if (args.getString("extended") == "true") 3 else 1) {
+                        for (i in listOf(1,2,3,0,2,1,0,3,2,0,1,3)) switch(mode,listOf(i))
+                        for (end in listOf(0,1,2,3,0)) switch("$mode-burst", List(8) { (it + end + 1) % 4 })
+                    }
                     tracing.set(false)
                     val latest = model.session.state.value.reading?.time
+                    Log.i(log,"PHASE setup ${uptimeMillis()}")
                     Log.i(log,"STOP $mode $latest")
-                    if (first != null) check(latest != null && latest > first)
+                    if (mode == "live") check(first != null && latest != null && latest > first)
                 }
                 scenario.onActivity { it.window.removeOnFrameMetricsAvailableListener(listener) }
             }

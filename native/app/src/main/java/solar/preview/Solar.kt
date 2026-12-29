@@ -7,6 +7,9 @@ import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.*
 import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.interaction.collectIsFocusedAsState
+import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
@@ -82,7 +85,9 @@ private fun Shell(model: SolarModel) {
         startup?.visible()
     }
     val cachePending = recent == null
-    val saved = recent?.firstOrNull()
+    // The just-persisted copy of a live sample must not create another
+    // dashboard snapshot. Keep observing Room so disconnect still falls back.
+    val saved = if (ble.reading == null) recent?.firstOrNull() else null
     var page by rememberSaveable { mutableStateOf(Page.HOME) }
     var powerInspection by rememberSaveable { mutableIntStateOf(0) }
     var origin by rememberSaveable { mutableStateOf(Page.HOME) }
@@ -102,11 +107,11 @@ private fun Shell(model: SolarModel) {
         }
     }
     val primary = page.ordinal < 4
-    fun open(dest: Page) {
-        if (primary) origin = page
+    val open: (Page) -> Unit = remember(model) { { dest ->
+        if (page.ordinal < 4 && dest.ordinal >= 4) origin = page
         if (page == Page.CONNECT && dest != Page.CONNECT) model.session.cancelScan()
         page = dest
-    }
+    } }
     fun back() = open(when {
         page == Page.RECENT -> Page.STORAGE
         !primary -> origin
@@ -121,7 +126,7 @@ private fun Shell(model: SolarModel) {
     }
     Scaffold(
         snackbarHost = { SnackbarHost(snackbar) },
-        bottomBar = { if (primary) BottomTabs(page) { open(it) } },
+        bottomBar = { if (primary) BottomTabs(page, open) },
         contentWindowInsets = WindowInsets.safeDrawing
     ) { insets ->
         Box(Modifier.fillMaxSize().padding(insets), contentAlignment = Alignment.TopCenter) {
@@ -172,11 +177,11 @@ private fun Shell(model: SolarModel) {
                         when (page) {
                             Page.HOME -> if (cachePending && snapshot.r == null) {
                                 if (LocalTabVisible.current) LinearProgressIndicator(Modifier.fillMaxWidth())
-                            } else Home(model, snapshot, { powerInspection++; open(Page.ENERGY) }, ::open)
+                            } else Home(model, snapshot, { powerInspection++; open(Page.ENERGY) }, open)
                             Page.ENERGY -> EnergyScreen(model.store, snapshot.r, reserve, model::reserve, snapshot.status, powerInspection, snapshot.r?.device ?: snapshot.historyDevice)
                             Page.CELLS -> Cells(model.store, snapshot) { open(Page.CONNECT) }
                             Page.CONNECT -> Connection(model, ble, working) { open(it ?: origin) }
-                            else -> SystemPage(page, model, snapshot, ::open)
+                            else -> SystemPage(page, model, snapshot, open)
                         }
                     }
                 }
@@ -196,32 +201,7 @@ private fun BottomTabs(page: Page, change: (Page) -> Unit) {
                     Page.entries.take(4).chunked(if (stacked) 2 else 4).forEach { group ->
                         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                             group.forEach { dest ->
-                                val active = page == dest
-                                val color = if (active) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.secondary
-                                val target = Modifier.weight(1f).heightIn(min = if (stacked) 48.dp else 64.dp)
-                                    .clickable(role = Role.Tab) { change(dest) }.semantics { selected = active }
-                                val item: @Composable () -> Unit = {
-                                    val icon = if (dest == Page.HOME) Icons.Default.Home else Icons.Default.Settings
-                                    if (dest == Page.ENERGY || dest == Page.CELLS) Canvas(Modifier.size(24.dp)) {
-                                        val k = size.width / 24
-                                        if (dest == Page.CELLS) for (i in listOf(3, 13)) {
-                                            drawRect(color, Offset(k*i, 5*k), Size(7*k, 15*k), style = Stroke(1.8f*k))
-                                            drawLine(color, Offset(k*(i+2), 2*k), Offset(k*(i+5), 2*k), k*2)
-                                        } else {
-                                            val bolt = Path().apply {
-                                                moveTo(14*k, k); lineTo(4*k,14*k); lineTo(11*k,14*k)
-                                                lineTo(10*k,23*k); lineTo(20*k,10*k); lineTo(13*k,10*k); close()
-                                            }
-                                            drawPath(bolt, color, style = Stroke(1.8f*k, join = StrokeJoin.Round))
-                                        }
-                                    } else Icon(icon, null, tint = color)
-                                    Text(dest.label, color = color, fontSize = 13.sp, textAlign = TextAlign.Center,
-                                        fontWeight = if (active) FontWeight.Bold else FontWeight.Medium)
-                                }
-                                if (stacked) Row(target, horizontalArrangement = Arrangement.spacedBy(6.dp, Alignment.CenterHorizontally),
-                                    verticalAlignment = Alignment.CenterVertically) { item() }
-                                else Column(target, horizontalAlignment = Alignment.CenterHorizontally,
-                                    verticalArrangement = Arrangement.Center) { item() }
+                                BottomTab(dest, page == dest, stacked, Modifier.weight(1f), change)
                             }
                         }
                     }
@@ -229,6 +209,41 @@ private fun BottomTabs(page: Page, change: (Page) -> Unit) {
             }
         }
     }
+}
+
+@Composable
+private fun BottomTab(dest: Page, active: Boolean, stacked: Boolean, modifier: Modifier, change: (Page) -> Unit) {
+    val color = if (active) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.secondary
+    val interaction = remember { MutableInteractionSource() }
+    val pressed by interaction.collectIsPressedAsState()
+    val focused by interaction.collectIsFocusedAsState()
+    // Immediate pressed/focus feedback without a trailing ripple animation
+    // competing with the incoming dashboard and subsequent touches.
+    val target = modifier.heightIn(min = if (stacked) 48.dp else 64.dp)
+        .background(if (pressed || focused) color.copy(alpha = .14f) else Color.Transparent)
+        .clickable(interactionSource = interaction, indication = null, role = Role.Tab) { change(dest) }.semantics { selected = active }
+    val item: @Composable () -> Unit = {
+        val icon = if (dest == Page.HOME) Icons.Default.Home else Icons.Default.Settings
+        if (dest == Page.ENERGY || dest == Page.CELLS) Canvas(Modifier.size(24.dp)) {
+            val k = size.width / 24
+            if (dest == Page.CELLS) for (i in listOf(3, 13)) {
+                drawRect(color, Offset(k*i, 5*k), Size(7*k, 15*k), style = Stroke(1.8f*k))
+                drawLine(color, Offset(k*(i+2), 2*k), Offset(k*(i+5), 2*k), k*2)
+            } else {
+                val bolt = Path().apply {
+                    moveTo(14*k, k); lineTo(4*k,14*k); lineTo(11*k,14*k)
+                    lineTo(10*k,23*k); lineTo(20*k,10*k); lineTo(13*k,10*k); close()
+                }
+                drawPath(bolt, color, style = Stroke(1.8f*k, join = StrokeJoin.Round))
+            }
+        } else Icon(icon, null, tint = color)
+        Text(dest.label, color = color, fontSize = 13.sp, textAlign = TextAlign.Center,
+            fontWeight = if (active) FontWeight.Bold else FontWeight.Medium)
+    }
+    if (stacked) Row(target, horizontalArrangement = Arrangement.spacedBy(6.dp, Alignment.CenterHorizontally),
+        verticalAlignment = Alignment.CenterVertically) { item() }
+    else Column(target, horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.Center) { item() }
 }
 
 @Composable
