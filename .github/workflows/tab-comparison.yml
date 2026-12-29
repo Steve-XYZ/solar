@@ -63,6 +63,40 @@ jobs:
               adb shell wm size reset
               adb shell wm density reset
               adb shell settings put system font_scale 1
+              pkg=com.stevexyz.solarmaster.preview
+              adb shell am force-stop "$pkg"
+              if [[ "$path" == "$RUNNER_TEMP/base/native" ]]; then
+                db=$(adb shell run-as "$pkg" ls databases | tr -d '\r' | grep 'lab-.*[.]db$' | head -1)
+                for suffix in '' '-wal'; do
+                  adb shell run-as "$pkg" cp "databases/$db$suffix" "databases/solar-native.db$suffix"
+                done
+              fi
+              adb shell dumpsys package "$pkg" | grep versionName
+              for attempt in launch restart; do
+                adb shell am start -W -S -a android.intent.action.MAIN -c android.intent.category.LAUNCHER -n "$pkg/solar.preview.MainActivity"
+                for pass in {1..5}; do
+                  adb exec-out uiautomator dump /dev/tty > "$RUNNER_TEMP/tree" || true
+                  if grep -q 'Lectura guardada.*LAB' "$RUNNER_TEMP/tree"; then break; fi
+                done
+                grep -oE 'Lectura guardada[^"]{0,90}' "$RUNNER_TEMP/tree" || { head -c 2500 "$RUNNER_TEMP/tree"; exit 1; }
+                grep -q 'Lectura guardada.*LAB' "$RUNNER_TEMP/tree"
+                adb shell am force-stop "$pkg"
+              done
+              for suffix in '' '-wal'; do
+                adb exec-out run-as "$pkg" cat "databases/solar-native.db$suffix" > "$RUNNER_TEMP/check.db$suffix"
+              done
+              python3 - "$RUNNER_TEMP/check.db" <<'PY'
+          import sys,sqlite3,hashlib,pathlib
+          conn=sqlite3.connect(sys.argv[1])
+          for name in ['snapshots','archive','flows']:
+              rows=conn.execute('select * from '+name+' order by rowid').fetchall()
+              sha=hashlib.sha256(str(rows).encode()).hexdigest()
+              print('upgrade',name,len(rows),sha)
+              f=pathlib.Path(sys.argv[1]+name)
+              if f.exists(): assert f.read_text()==sha
+              else: f.write_text(sha)
+              if name=='archive': assert len(rows)>=3720
+          PY
             )
           done
 

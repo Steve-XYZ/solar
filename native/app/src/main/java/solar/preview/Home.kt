@@ -24,7 +24,10 @@ import androidx.compose.ui.semantics.*
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.*
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import androidx.lifecycle.repeatOnLifecycle
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.*
 
@@ -144,10 +147,29 @@ internal fun Home(model: SolarModel, snap: Snapshot, power: () -> Unit, open: (P
     }
     Metrics("Tensión" to fmt(r.volts, 2, " V"), "Corriente" to fmt(r.amps, 2, " A"),
         "Restante" to fmt(r.remaining, 1, " Ah"))
-    val zone = ZoneId.systemDefault()
-    val today = LocalDate.now(zone).atStartOfDay(zone).toInstant().toEpochMilli()
-    val day by produceState<EnergyPair?>(null, r.device, today, r.time / 30000) {
-        value = runCatching { model.store.hours(r.device, today).energy() }.getOrNull()
+    DailyEnergy(model.store, r.device, r.time / 30_000)
+}
+
+@Composable
+private fun DailyEnergy(store: Store, device: String, interval: Long) {
+    // A saved reading can outlive the local day. Recheck at foreground/tab
+    // entry and midnight without ticking or rebuilding the dashboard.
+    fun startOfToday() = LocalDate.now().atStartOfDay(ZoneId.systemDefault())
+    val owner = LocalLifecycleOwner.current
+    val today by produceState(startOfToday(), owner) {
+        owner.lifecycle.repeatOnLifecycle(Lifecycle.State.STARTED) {
+            while (true) {
+                val start = startOfToday()
+                value = start
+                val next = start.toLocalDate().plusDays(1).atStartOfDay(start.zone)
+                delay((next.toInstant().toEpochMilli() - System.currentTimeMillis()).coerceAtLeast(1))
+            }
+        }
+    }
+    val day by key(device, today) {
+        produceState<EnergyPair?>(null, interval) {
+            value = runCatching { store.hours(device, today.toInstant().toEpochMilli()).energy() }.getOrNull()
+        }
     }
     Panel {
         Heading("Energía de hoy")
