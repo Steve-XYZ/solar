@@ -16,7 +16,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawWithCache
 import androidx.compose.ui.graphics.Paint
-import androidx.compose.ui.graphics.PointMode
+import androidx.compose.ui.graphics.nativeCanvas
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.drawIntoCanvas
 import androidx.compose.ui.geometry.Offset
@@ -214,31 +214,34 @@ private fun Plot(
                 }
                 // Batch independent line segments and dots. Never join gaps or
                 // omit extrema, isolated samples, or optional charge markers.
-                val dots = ArrayList<Offset>(points.size)
-                val segments = ArrayList<Offset>(points.size * 2)
-                val peaks = ArrayList<Offset>()
-                val charge = ArrayList<Offset>()
+                val samples = FloatArray(points.size * 2)
+                val lines = FloatArray((points.size - 1) * 4)
+                val extrema = if (power) FloatArray(points.size * 4) else FloatArray(0)
+                val soc = if (overlay) FloatArray(samples.size) else FloatArray(0)
+                var lineCount = 0
+                var extremaCount = 0
+                var socCount = 0
                 points.forEachIndexed { i, p ->
                     val here = point(p)
-                    dots.add(here)
+                    samples[i * 2] = here.x
+                    samples[i * 2 + 1] = here.y
                     if (power && p.low != null && p.high != null) {
-                        peaks.add(Offset(here.x, y(p.low)))
-                        peaks.add(Offset(here.x, y(p.high)))
+                        extrema[extremaCount++] = here.x
+                        extrema[extremaCount++] = y(p.low)
+                        extrema[extremaCount++] = here.x
+                        extrema[extremaCount++] = y(p.high)
                     }
                     if (i > 0 && points[i - 1].connectsTo(p)) {
-                        segments.add(dots[i - 1])
-                        segments.add(here)
+                        lines[lineCount++] = samples[i * 2 - 2]
+                        lines[lineCount++] = samples[i * 2 - 1]
+                        lines[lineCount++] = here.x
+                        lines[lineCount++] = here.y
                     }
-                    if (overlay && p.soc != null && p.soc in 0.0..100.0)
-                        charge.add(Offset(here.x, pad + (size.height - 2 * pad) * (1f - p.soc.toFloat() / 100f)))
+                    if (overlay && p.soc != null && p.soc in 0.0..100.0) {
+                        soc[socCount++] = here.x
+                        soc[socCount++] = pad + (size.height - 2 * pad) * (1f - p.soc.toFloat() / 100f)
+                    }
                 }
-                fun List<Offset>.xy() = FloatArray(size * 2) { i ->
-                    if (i % 2 == 0) get(i / 2).x else get(i / 2).y
-                }
-                val lines = segments.xy()
-                val samples = dots.xy()
-                val extrema = peaks.xy()
-                val soc = charge.xy()
                 val rangeInk = paint(colors.primary.copy(alpha = 0.25f), 2.dp.toPx())
                 val lineInk = paint(colors.primary, 1.8.dp.toPx())
                 val pointInk = paint(colors.primary, 2.8.dp.toPx(), true)
@@ -249,11 +252,13 @@ private fun Plot(
                     grid(high, colors.outlineVariant)
                     grid(low, colors.outlineVariant)
                     if (power) grid(0.0, colors.onSurfaceVariant.copy(alpha = .65f))
-                    drawIntoCanvas { canvas ->
-                        if (extrema.isNotEmpty()) canvas.drawRawPoints(PointMode.Lines, extrema, rangeInk)
-                        if (lines.isNotEmpty()) canvas.drawRawPoints(PointMode.Lines, lines, lineInk)
-                        canvas.drawRawPoints(PointMode.Points, samples, pointInk)
-                        if (soc.isNotEmpty()) canvas.drawRawPoints(PointMode.Points, soc, chargeInk)
+                    drawIntoCanvas {
+                        // Compose 1.8 drawRawPoints loops over individual primitives.
+                        val canvas = it.nativeCanvas
+                        if (extremaCount > 0) canvas.drawLines(extrema, 0, extremaCount, rangeInk.asFrameworkPaint())
+                        if (lineCount > 0) canvas.drawLines(lines, 0, lineCount, lineInk.asFrameworkPaint())
+                        canvas.drawPoints(samples, pointInk.asFrameworkPaint())
+                        if (socCount > 0) canvas.drawPoints(soc, 0, socCount, chargeInk.asFrameworkPaint())
                     }
                     val cursor = point(cursorPoint)
                     drawLine(amber, Offset(cursor.x, 0f), Offset(cursor.x, size.height), 1.dp.toPx())
