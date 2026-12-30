@@ -13,6 +13,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.layout.Layout
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
@@ -23,6 +24,38 @@ import java.time.format.DateTimeFormatter
 import java.util.Locale
 import kotlin.math.absoluteValue
 import kotlin.math.roundToInt
+
+// Match the centre of the bar drawn in each of the 24 equal-width slots.
+// Prioritize the selected hour, then endpoints, then the remaining reference labels.
+internal fun hourLabelPositions(plot: Int, widths: Map<Int, Int>, gap: Int): Map<Int, Int> {
+    val placed = mutableMapOf<Int, Int>()
+    for ((hour, width) in widths) {
+        val x = (plot * (hour + .5f) / 24 - width / 2f).roundToInt().coerceIn(0, plot - width)
+        if (placed.none { (other, left) -> x < left + widths.getValue(other) + gap && left < x + width + gap }) {
+            placed[hour] = x
+        }
+    }
+    return placed
+}
+
+@Composable
+private fun HourAxis(selected: Int) {
+    val ticks = listOf(selected, 0, 23, 12, 6, 18).distinct()
+    Layout(content = {
+        ticks.forEach { hour ->
+            if (hour == selected) Text("$hour h", color = MaterialTheme.colorScheme.tertiary,
+                style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.Bold)
+            else ChartNote("$hour h")
+        }
+    }, modifier = Modifier.fillMaxWidth()) { children, constraints ->
+        val labels = ticks.zip(children.map { it.measure(constraints.copy(minWidth = 0)) }).toMap()
+        val width = constraints.maxWidth
+        val positions = hourLabelPositions(width, labels.mapValues { it.value.width }, 6.dp.roundToPx())
+        layout(width, labels.values.maxOf { it.height }) {
+            positions.forEach { (hour, x) -> labels.getValue(hour).place(x, 0) }
+        }
+    }
+}
 
 @Composable
 internal fun HourAndDay(distribution: Distribution) {
@@ -45,9 +78,7 @@ internal fun HourAndDay(distribution: Distribution) {
             drawRect(color, Offset(slot * (hour + .1f), size.height - h), Size(slot * .8f, h))
         }
     }
-    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-        listOf(0, 6, 12, 18, 23).forEach { ChartNote("$it h") }
-    }
+    HourAxis(selectedHour)
     val hourValue = hours[selectedHour]?.let { kWhText(it) } ?: "Sin datos"
     Slider(
         value = selectedHour.toFloat(), onValueChange = { selectedHour = it.roundToInt() },

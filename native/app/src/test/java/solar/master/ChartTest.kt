@@ -7,6 +7,22 @@ import java.time.LocalDate
 import java.time.ZoneId
 
 class ChartTest {
+    @Test fun hourLabelsFollowTheirBarsAndNeverOverlapTheSelection() {
+        for ((width, labelWidth) in listOf(640 to 56, 496 to 86)) {
+            for (selected in 0..23) {
+                val sizes = listOf(selected, 0, 23, 12, 6, 18).associateWith { labelWidth }
+                val left = hourLabelPositions(width, sizes, 12)
+                assertTrue(selected in left)
+                if (selected == 11) {
+                    assertFalse(12 in left)
+                    assertEquals(width * 11.5 / 24, left.getValue(11) + labelWidth / 2.0, .5)
+                }
+                assertTrue(left.values.all { it >= 0 && it + labelWidth <= width })
+                assertTrue(left.values.sorted().zipWithNext().all { (a, b) -> a + labelWidth + 12 <= b })
+            }
+        }
+    }
+
     private fun point(time: Long, outWh: Double = 100.0, covered: Long = 1_000L) =
         HistoryPoint(time, time, time + 1_000, -500.0, -800.0, 100.0, 76.0,
             25.5, 27.0, 210.0, 20.0, listOf(3.28) + List(7) { 3.3 },

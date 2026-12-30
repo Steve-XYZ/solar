@@ -211,10 +211,11 @@ class RenderTest {
         compose.onNodeWithText("Conectar").assertIsDisplayed()
     }
 
-    private fun seed() = runBlocking(Dispatchers.IO) {
+    private fun seed(knownPeak: Boolean = false) = runBlocking(Dispatchers.IO) {
         val store = model.store
         val at = System.currentTimeMillis() - 90_000L
-        val initial = at - DAY
+        val initial = if (knownPeak) java.time.LocalDate.now().minusDays(1)
+            .atStartOfDay(java.time.ZoneId.systemDefault()).toInstant().toEpochMilli() else at - DAY
         store.begin(battery.id, battery.name, at = initial)
         store.db.withTransaction {
             val dao = store.db.dao()
@@ -224,7 +225,9 @@ class RenderTest {
             for (n in 0..8640) {
                 if (n in 1860..2400) continue
                 val t = initial + n * 10_000L
-                val power = 765 * sin(n / 810.0 + 1.6) + 55 * sin(n / 83.0) + 17 * cos(n / 13.0)
+                val power = if (knownPeak && java.time.Instant.ofEpochMilli(t)
+                    .atZone(java.time.ZoneId.systemDefault()).hour == 11) -2000.0
+                else 765 * sin(n / 810.0 + 1.6) + 55 * sin(n / 83.0) + 17 * cos(n / 13.0)
                 val level = 67.0 + 11 * sin(n / 870.0)
                 val cells = listOf(3.320,3.319,3.323,3.316,3.325,3.319,3.321,3.322).map { it + .008 * sin(n / 500.0) }
                 val sample = Reading(battery.id, t, level, 99.0, 26.54, power/26.54, power,
@@ -373,6 +376,24 @@ class RenderTest {
         compose.onNodeWithText("Toca un día", substring = true).performScrollTo()
         shot("35-heatmap")
     }
+
+    private fun checkHourPeak(name: String, dark: Boolean) {
+        model.theme(dark)
+        seed(knownPeak = true)
+        waitText("Guardado")
+        click("Energía")
+        waitText("Descarga por hora y día")
+        click("Descarga por hora y día")
+        waitText("Mayor descarga acumulada a las 11 h.")
+        compose.onNodeWithContentDescription("Hora local").performScrollTo()
+        compose.onAllNodesWithText("11 h").onFirst().assertIsDisplayed()
+        shot(name)
+    }
+
+    @Test fun selectedHourIsAligned() = checkHourPeak("44-peak", false)
+
+    @Test @Config(qualifiers = "es-rES-w320dp-h640dp-port-xhdpi")
+    fun narrowSelectedHourIsAligned() = checkHourPeak("45-narrow-peak", true)
 
     @Test fun calc() {
         launch()
