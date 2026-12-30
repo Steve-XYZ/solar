@@ -1,8 +1,17 @@
 # Replaying tab switches
 
-Use a disposable emulator with Android 8 or newer. Choose one target with `ANDROID_SERIAL`. The opt-in test uses the installed launcher, Compose and Room. Its instrumentation application creates a unique database and replaces the radio with a synthetic transport. No fixture is compiled into the preview APK.
+Use a disposable emulator with Android 8 or newer. Choose one target with `ANDROID_SERIAL`. The opt-in test uses the installed launcher, Compose and Room. Its instrumentation application creates a unique database and replaces the radio with a synthetic transport. No fixture is compiled into the app APK.
 
-Run the same test on both trees. For the previous preview at `07435a5`, copy this revision's `app/src/androidTest/java/solar/preview/TabTraceTest.kt` over the old harness first. Keep the JDK, SDK, signing identity, device profile, display and font scale fixed within each pair. Use multiple fresh emulators to repeat the comparison. Run the following from each `native` directory in Bash, with the old build first for install-over.
+Run from the `native` directory. Keep the JDK, SDK, signing identity, device profile, display and font scale fixed within comparison pairs. Keep the trace harness and summary script identical in both runs. A build with a different Android package ID installs separately. The [CI install test](install/check.sh) uses two consecutive codes of the regular ID in a temporary checkout.
+
+For a historical comparison with `07435a5`, make a disposable checkout of that baseline. Its bundled trace has different fields and timing boundaries. From the current `native` directory, set `baseline` to the root of the disposable checkout and adapt only the Kotlin namespace for its test.
+
+```sh
+sed 's/solar[.]master/solar.preview/g' app/src/androidTest/java/solar/master/TabTraceTest.kt \
+  > "${baseline:?}/native/app/src/androidTest/java/solar/preview/TabTraceTest.kt"
+```
+
+Run the commands below from each tree’s `native` directory. For the historical tree replace `solar.master` with `solar.preview` and `com.stevexyz.solarmaster.debug.test` with `com.stevexyz.solarmaster.preview.test`. Summarize both logs with this revision's `qa/tab_summary.py`.
 
 ```sh
 set -euo pipefail
@@ -18,8 +27,8 @@ for profile in normal narrow; do
   name="$(git rev-parse --short HEAD)-$profile"
   adb logcat -c
   adb shell am instrument -w -e tabTrace true -e extended true -e reference true \
-    -e class solar.preview.TabTraceTest \
-    com.stevexyz.solarmaster.preview.test/solar.preview.SolarTestRunner | tee "$name.txt"
+    -e class solar.master.TabTraceTest \
+    com.stevexyz.solarmaster.debug.test/solar.master.SolarTestRunner | tee "$name.txt"
   adb logcat -d -s SolarTabs:I ActivityManager:E > "$name.log"
   grep -q 'OK (1 test)' "$name.txt"
 done

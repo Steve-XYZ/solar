@@ -5,16 +5,24 @@ plugins {
     id("com.google.devtools.ksp")
 }
 android {
-    namespace = "solar.preview"
+    namespace = "solar.master"
     compileSdk = 36
     buildToolsVersion = "36.0.0"
     defaultConfig {
-        applicationId = "com.stevexyz.solarmaster.preview"
+        applicationId = "com.stevexyz.solarmaster"
         minSdk = 26
         targetSdk = 36
-        versionCode = 3
-        versionName = "4.0.0-preview.3"
-        testInstrumentationRunner = "solar.preview.SolarTestRunner"
+        versionCode = 9
+        versionName = "4.0.0"
+        resValue("string", "app_name", "Solar Master 4")
+        testInstrumentationRunner = "solar.master.SolarTestRunner"
+    }
+    buildTypes {
+        getByName("debug") {
+            applicationIdSuffix = ".debug"
+            versionNameSuffix = "-dev"
+            resValue("string", "app_name", "Solar Master · Desarrollo")
+        }
     }
     buildFeatures { compose = true; buildConfig = true }
     compileOptions {

@@ -1,6 +1,6 @@
 # Solar Master 3.x · legacy .NET updates and recovery
 
-This guide applies only to the existing `com.stevexyz.solarbmsmonitor` installation. For current Android development, open [native/](../native/README.md). The separate native preview cannot update the .NET package. Never use its APK as a signing or version reference for these scripts.
+This guide applies only to the existing `com.stevexyz.solarbmsmonitor` installation. For current Android development, open [native/](../native/README.md). The separate native app cannot update the .NET package. Never use its APK as a signing or version reference for these scripts.
 
 ## Legacy development
 

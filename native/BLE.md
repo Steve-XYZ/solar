@@ -1,6 +1,6 @@
 # Native Bluetooth behavior
 
-This preview reads PaceEX telemetry. It has no pairing, control, calibration, balancing, firmware update, inverter configuration or arbitrary write interface. The comparison sources are [the .NET Android service](../src/SolarBmsMonitor.App/Platforms/Android/AndroidBleMonitorService.cs), [the monitor view model](../src/SolarBmsMonitor.App/ViewModels/MonitorViewModel.cs), [the monitoring policies](../src/SolarBmsMonitor.Core/Calculations/Monitoring.cs) and [the protocol evidence and offsets](../docs/protocol-discovery.md).
+Solar Master 4 reads PaceEX telemetry. It has no pairing, control, calibration, balancing, firmware update, inverter configuration or arbitrary write interface. The comparison sources are [the .NET Android service](../src/SolarBmsMonitor.App/Platforms/Android/AndroidBleMonitorService.cs), [the monitor view model](../src/SolarBmsMonitor.App/ViewModels/MonitorViewModel.cs), [the monitoring policies](../src/SolarBmsMonitor.Core/Calculations/Monitoring.cs) and [the protocol evidence and offsets](../docs/protocol-discovery.md).
 
 ## Discovery, access and sessions
 
@@ -32,6 +32,6 @@ Nominal system and cell periods are 1 and 3 seconds. As in the original, the lat
 
 ## Verification boundary
 
-Run `./gradlew :app:testDebugUnitTest --tests 'solar.preview.PaceTest' --tests 'solar.preview.BleSessionTest'` from this directory. The JVM tests replay the existing [anonymized vectors](../tests/SolarBmsMonitor.Tests/PaceExProtocolTests.cs) and synthetic failures with virtual time. See [third-party notices](../THIRD-PARTY-NOTICES.md) for the aiobmsble attribution. The gated setup test calls the same JSON serializer the app uses, then checks multiple system powers, cell voltages and timestamps.
+Run `./gradlew :app:testDebugUnitTest --tests 'solar.master.PaceTest' --tests 'solar.master.BleSessionTest'` from this directory. The JVM tests replay the existing [anonymized vectors](../tests/SolarBmsMonitor.Tests/PaceExProtocolTests.cs) and synthetic failures with virtual time. See [third-party notices](../THIRD-PARTY-NOTICES.md) for the aiobmsble attribution. The gated setup test calls the same JSON serializer the app uses, then checks multiple system powers, cell voltages and timestamps.
 
 These tests exercise the Kotlin parser and session through a fake transport. They do not validate the radio, the Android Bluetooth stack, an S22 or an LP16-24300. Physical validation remains necessary for the advertised name and address type, permissions and revocation, actual GATT capabilities, callback and MTU behavior, sustained throughput, reconnection, screen-off foreground monitoring, temperature sensor identities, power sign and reported capacity. No hardware contact is required for the automated tests.
