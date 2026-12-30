@@ -99,6 +99,9 @@ class RenderTest {
         } finally {
             gate.complete(Unit)
         }
+        // Keep the semantics query out of the first system-to-cells layout transition.
+        // As on resume, require an actual complete poll before checking the displayed value.
+        compose.waitUntil(20_000) { model.session.state.value.reading?.cells?.size == 8 }
         waitText("3,316 V")
         val first = requireNotNull(model.session.state.value.reading)
         repeat(4) {
