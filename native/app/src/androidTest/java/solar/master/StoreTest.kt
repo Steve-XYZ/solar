@@ -230,6 +230,32 @@ class StoreTest {
         reject("invalid bucket", changed("UPDATE archive SET Last=T+Width WHERE DeviceId='LAB-B' AND Width=3600000"))
     }
 
+    @Test fun overlappingSessionAndFlowChangesAbortTheWholeImport() = runBlocking {
+        val s = store()
+        val original = legacy311()
+        s.restore(original.inputStream())
+        for (sql in listOf(
+            "UPDATE connection_sessions SET EstimatedChargedWattHours=EstimatedChargedWattHours+1 WHERE DeviceId='LAB-B'",
+            "UPDATE flows SET endMs=endMs+2000 WHERE DeviceId='LAB-B'",
+            "UPDATE flows SET wh=wh+1 WHERE DeviceId='LAB-B'"
+        )) {
+            val file = File.createTempFile("changed-session-", ".db3", context.cacheDir)
+            try {
+                file.writeBytes(original)
+                SQLiteDatabase.openDatabase(file.path, null, SQLiteDatabase.OPEN_READWRITE).use { db ->
+                    db.execSQL("INSERT INTO connection_sessions VALUES(0,'LAB-C',1,2,'test',0,0)")
+                    db.execSQL(sql)
+                }
+                val failure = runCatching { file.inputStream().use { s.restore(it) } }.exceptionOrNull()
+                assertTrue(sql, failure is HistoryOverlapException)
+                assertFullBackup(s)
+                assertEquals(0, s.restore(original.inputStream()))
+            } finally {
+                SQLiteDatabase.deleteDatabase(file)
+            }
+        }
+    }
+
     @Test fun solar3ImportPreservesUtcLocalDateArchiveSessionsAndOtherDevices() = runBlocking {
         val s = store()
         s.begin("OTHER", at = now)

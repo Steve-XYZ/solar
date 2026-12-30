@@ -45,7 +45,7 @@ launch() {
 }
 details() {
     "$ANDROID_HOME/build-tools/36.0.0/apksigner" verify --print-certs "$apk" | grep 'certificate SHA-256 digest'
-    adb shell dumpsys package "$pkg" | grep -E 'versionCode=|firstInstallTime=|userId='
+    adb shell dumpsys package "$pkg" | tr -d '\r' | grep -E '^ +(versionCode|firstInstallTime|appId|userId)='
 }
 details | tee "$work/prior"
 launch 'Conecta tu batería'
@@ -55,6 +55,12 @@ launch 'Lectura guardada.*LAB-A'
 adb install -r "$apk"
 adb install -r -t "$testapk"
 details | tee "$work/current"
+grep -Eq ' (appId|userId)=[0-9]+' "$work/prior"
+grep -Eq ' firstInstallTime=[0-9]' "$work/prior"
+code=$(sed -n 's/^ *versionCode = \([0-9]*\)$/\1/p' app/build.gradle.kts)
+[[ $code =~ ^[0-9]+$ ]]
+grep -Fq " versionCode=$((code-1)) " "$work/prior"
+grep -Fq " versionCode=$code " "$work/current"
 diff <(grep -v versionCode "$work/prior") <(grep -v versionCode "$work/current")
 launch 'Lectura guardada.*LAB-A'
 instrument UpgradeTest -e phase upgraded

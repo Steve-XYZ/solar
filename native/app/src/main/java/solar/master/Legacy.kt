@@ -174,11 +174,16 @@ private suspend fun merge(db: EnergyDb, saved: SQLiteDatabase): Int {
         val start = obj.getLong("StartedUnixMilliseconds")
         val end = obj.whole("EndedUnixMilliseconds")
         val reason = if (end == null) "Restaurada" else obj.optString("EndReason", "")
-        val existing = dest.query("SELECT Id FROM connection_sessions WHERE DeviceId=? AND StartedUnixMilliseconds=?",
-            arrayOf<Any>(device, start)).use { if (it.moveToFirst()) it.getLong(0) else null }
-        val id = existing ?: dao.start(StoredSession(device = device, start = start,
+        val incoming = StoredSession(device = device, start = start,
             end = end ?: maxOf(start, now), reason = reason,
-            inWh = obj.getDouble("EstimatedChargedWattHours"), outWh = obj.getDouble("EstimatedDischargedWattHours")))
+            inWh = obj.getDouble("EstimatedChargedWattHours"), outWh = obj.getDouble("EstimatedDischargedWattHours"))
+        val existing = dao.sessionForImport(device, start)
+        // An open session is closed locally on restore. Its synthetic end varies on replay.
+        if (existing != null && (existing.inWh != incoming.inWh || existing.outWh != incoming.outWh ||
+                (end != null && existing.end != end) || (end == null && existing.reason != "Restaurada"))) {
+            throw HistoryOverlapException()
+        }
+        val id = existing?.id ?: dao.start(incoming)
         sessions[obj.getLong("Id")] = device to id
     }
 
@@ -197,8 +202,10 @@ private suspend fun merge(db: EnergyDb, saved: SQLiteDatabase): Int {
         val f = c.jsonRow()
         val device = f.getString("DeviceId")
         val session = localId(device, f.getLong("Session"))
-        dest.execSQL("INSERT OR IGNORE INTO flows(DeviceId,Session,t,endMs,sign,wh) VALUES(?,?,?,?,?,?)",
-            arrayOf<Any>(device, session, f.getLong("t"), f.getLong("endMs"), f.getInt("sign"), f.getDouble("wh")))
+        val flow = StoredFlow(device, session, f.getLong("t"), f.getLong("endMs"), f.getInt("sign"), f.getDouble("wh"))
+        val existing = dao.flowForImport(device, session, flow.t, flow.sign)
+        if (existing == null) dao.add(flow)
+        else if (flow != existing) throw HistoryOverlapException()
     }
 
     for (table in listOf("devices", "diagnostics", "battery_events")) {

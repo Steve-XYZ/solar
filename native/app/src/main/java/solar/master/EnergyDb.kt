@@ -212,6 +212,12 @@ internal interface StoreDao {
     @Insert(onConflict = OnConflictStrategy.REPLACE)
     fun put(device: StoredDevice)
 
+    @Query("SELECT * FROM connection_sessions WHERE DeviceId=:device AND StartedUnixMilliseconds=:start LIMIT 1")
+    fun sessionForImport(device: String, start: Long): StoredSession?
+
+    @Query("SELECT * FROM flows WHERE DeviceId=:device AND Session=:session AND t=:start AND sign=:sign")
+    fun flowForImport(device: String, session: Long, start: Long, sign: Int): StoredFlow?
+
     @Insert fun start(session: StoredSession): Long
     @Insert(onConflict = OnConflictStrategy.IGNORE)
     fun add(sample: StoredSample): Long
