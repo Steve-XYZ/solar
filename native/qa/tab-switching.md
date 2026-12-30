@@ -2,7 +2,7 @@
 
 Use a disposable emulator with Android 8 or newer. Choose one target with `ANDROID_SERIAL`. The opt-in test uses the installed launcher, Compose and Room. Its instrumentation application creates a unique database and replaces the radio with a synthetic transport. No fixture is compiled into the preview APK.
 
-Run the same test on both trees. For the previous preview at `07435a5`, copy this revision's `app/src/androidTest/java/solar/preview/TabTraceTest.kt` over the old harness first. Keep the JDK, SDK, signing identity, device profile, display and font scale fixed within each pair. Use multiple fresh emulators to repeat the comparison. Run the following from each `native` directory in Bash, with the old build first for install-over.
+Run the same test on both trees. For the previous preview at `07435a5`, copy this revision's `app/src/androidTest/java/solar/master/TabTraceTest.kt` over the old harness first. Keep the JDK, SDK, signing identity, device profile, display and font scale fixed within each pair. Use multiple fresh emulators to repeat the comparison. Run the following from each `native` directory in Bash, with the old build first for install-over.
 
 ```sh
 set -euo pipefail
@@ -18,8 +18,8 @@ for profile in normal narrow; do
   name="$(git rev-parse --short HEAD)-$profile"
   adb logcat -c
   adb shell am instrument -w -e tabTrace true -e extended true -e reference true \
-    -e class solar.preview.TabTraceTest \
-    com.stevexyz.solarmaster.preview.test/solar.preview.SolarTestRunner | tee "$name.txt"
+    -e class solar.master.TabTraceTest \
+    com.stevexyz.solarmaster.preview.test/solar.master.SolarTestRunner | tee "$name.txt"
   adb logcat -d -s SolarTabs:I ActivityManager:E > "$name.log"
   grep -q 'OK (1 test)' "$name.txt"
 done

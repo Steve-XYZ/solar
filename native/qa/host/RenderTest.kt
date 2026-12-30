@@ -1,4 +1,4 @@
-package solar.preview
+package solar.master
 
 import android.graphics.Bitmap
 import androidx.compose.ui.semantics.Role
@@ -348,7 +348,7 @@ class RenderTest {
         click("Sistema")
         for ((label, file) in listOf(
             "Estado de la batería" to "29-battery",
-            "Actualizaciones" to "30-preview",
+            "Actualizaciones" to "30-updates",
             "Información" to "31-info"
         )) {
             click(label)
