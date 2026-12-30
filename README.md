@@ -6,13 +6,13 @@ Solar Master is a read-only Android monitor for the MUST LP16-24300, an eight-ce
 
 | If you want to… | Start here |
 |---|---|
-| Develop or test Android | Build the native preview below. Its separate ID is `com.stevexyz.solarmaster.preview`. |
+| Develop or test Android | Build the development build below. Its separate ID is `com.stevexyz.solarmaster.debug`. |
 | Keep using Solar Master 3.x | Keep the installed .NET MAUI app and its history. See [legacy updates and recovery](docs/updates.md) for `com.stevexyz.solarbmsmonitor`. |
 | Compare data in both apps | Use the [SQLite import guide](native/STORAGE.md). The two installations do not synchronize. |
 
-**Release status.** The native debug APK installs alongside Solar 3. It cannot update the existing app. A production transition still needs [physical Galaxy S22 and battery checks](docs/hardware-validation.md) and a separately verified signing, upgrade, data recovery and rollback plan. Never uninstall Solar 3 or clear its storage to try the preview.
+**Solar Master 4** uses `com.stevexyz.solarmaster` and starts disconnected, with empty history and new preferences. Keep Solar 3 and any earlier preview installed. Their data stays separate. Stop monitoring in other apps before connecting. The [native signing guide](native/RELEASE.md) describes the permanent key requirement. CI never distributes an installer. [Physical Galaxy S22 and battery checks](docs/hardware-validation.md) remain open.
 
-## Build and run the native preview
+## Build and run the development build
 
 Use JDK 21, Android SDK platform 36 and Build Tools 36.0.0. Set `JAVA_HOME` and `ANDROID_HOME`. From the repository root on Linux or macOS, run
 
@@ -26,12 +26,12 @@ The APK is `native/app/build/outputs/apk/debug/app-debug.apk` relative to the re
 ```sh
 ./gradlew :app:connectedDebugAndroidTest
 ./gradlew :app:installDebug
-adb shell am start -a android.intent.action.MAIN -c android.intent.category.LAUNCHER -n com.stevexyz.solarmaster.preview/solar.preview.MainActivity
+adb shell am start -a android.intent.action.MAIN -c android.intent.category.LAUNCHER -n com.stevexyz.solarmaster.debug/solar.master.MainActivity
 ```
 
 The clean app opens without data and waits for you to start discovery. Instrumentation uses a synthetic radio and isolated data. The [host suite](native/qa/host/README.md) renders the actual Compose screens with synthetic readings. See [architecture](docs/architecture.md), [feature coverage](native/PARITY.md) and the [BLE contract](native/BLE.md).
 
-For all automated checks that run without a device, use `scripts/check-android.sh` from the repository root on Linux. It checks the debug APK identity and launcher, Room schema changes, JVM tests, lint and Compose host scenarios. Run instrumentation separately on an emulator before merging changes to the app.
+For all automated checks that run without a device, use `scripts/check-android.sh` from the repository root on Linux. It checks both APK identities and launchers, Room schema changes, JVM tests, lint and Compose host scenarios. Run instrumentation separately on an emulator before merging changes to the app.
 
 ## Connect and read the battery
 
@@ -41,10 +41,10 @@ For all automated checks that run without a device, use `scripts/check-android.s
 4. In **Celdas** (Cells), compare voltage extremes, deviations and temperature trends. Tap a cell for its history. A dash marks an unavailable reading without shifting the sensors. Look for persistent differences before drawing conclusions.
 5. In **Sistema** (System), enable automatic reconnection or start background monitoring for the current connection. Android may interrupt monitoring. History remains available without Bluetooth or internet access.
 
-## Bring history into the preview
+## Bring history into Solar Master 4
 
 1. Disconnect and use **Sistema → Datos locales** in Solar 3 to save a SQLite backup outside the app. Keep the original file. CSV and JSON exports contain only one device’s retained readings.
-2. In the preview, open **Sistema → Datos locales → Seleccionar archivo** and choose a copy of the backup. The preview merges validated records into its own database and leaves automatic reconnect off. Permissions and preferences are separate.
+2. In Solar Master 4, open **Sistema → Datos locales → Seleccionar archivo** and choose a copy of the backup. Solar Master 4 merges validated records into its own database and leaves automatic reconnect off. Permissions and preferences are separate.
 3. Compare **Historial por equipo** for multiple devices, recent timestamps and energy totals. See [backup compatibility and rollback](native/STORAGE.md) before importing. Solar 3 has different restore behavior and can replace its own database.
 
 ## Maintain Solar 3.x

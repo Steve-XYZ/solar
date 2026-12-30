@@ -1,8 +1,8 @@
 # Replaying tab switches
 
-Use a disposable emulator with Android 8 or newer. Choose one target with `ANDROID_SERIAL`. The opt-in test uses the installed launcher, Compose and Room. Its instrumentation application creates a unique database and replaces the radio with a synthetic transport. No fixture is compiled into the preview APK.
+Use a disposable emulator with Android 8 or newer. Choose one target with `ANDROID_SERIAL`. The opt-in test uses the installed launcher, Compose and Room. Its instrumentation application creates a unique database and replaces the radio with a synthetic transport. No fixture is compiled into the app APK.
 
-Run the same test on both trees. For the previous preview at `07435a5`, copy this revision's `app/src/androidTest/java/solar/master/TabTraceTest.kt` over the old harness first. Keep the JDK, SDK, signing identity, device profile, display and font scale fixed within each pair. Use multiple fresh emulators to repeat the comparison. Run the following from each `native` directory in Bash, with the old build first for install-over.
+Run from the `native` directory. Keep the JDK, SDK, signing identity, device profile, display and font scale fixed within comparison pairs. For pre-4.0 revisions use the package, namespace and test instructions from that revision. A build with a different Android package ID installs separately. The [CI install test](install/check.sh) uses two consecutive codes of the regular ID in a temporary checkout.
 
 ```sh
 set -euo pipefail
@@ -19,7 +19,7 @@ for profile in normal narrow; do
   adb logcat -c
   adb shell am instrument -w -e tabTrace true -e extended true -e reference true \
     -e class solar.master.TabTraceTest \
-    com.stevexyz.solarmaster.preview.test/solar.master.SolarTestRunner | tee "$name.txt"
+    com.stevexyz.solarmaster.debug.test/solar.master.SolarTestRunner | tee "$name.txt"
   adb logcat -d -s SolarTabs:I ActivityManager:E > "$name.log"
   grep -q 'OK (1 test)' "$name.txt"
 done

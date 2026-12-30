@@ -2,7 +2,7 @@
 
 ## Native Android
 
-The [Android Studio project](../native/README.md) builds a separate preview. The main sources live under [solar.preview](../native/app/src/main/java/solar/preview). Data stays on the phone.
+The [Android Studio project](../native/README.md) builds Solar Master 4. The main sources live under [solar.master](../native/app/src/main/java/solar/master). Data stays on the phone.
 
 | Responsibility | Implementation |
 |---|---|
@@ -15,7 +15,7 @@ The [Android Studio project](../native/README.md) builds a separate preview. The
 ## Boundaries to preserve
 
 - Keep test data and fake radios in the test and host harnesses. Use the [emulator and host tests](../native/README.md#build-and-verify) for changes to the app. A simulator cannot establish [physical compatibility](hardware-validation.md).
-- Keep the preview package, database and preferences separate from Solar 3. Users explicitly choose backup copies. Room upgrades cover preview databases only. When changing the schema, commit its generated JSON, register the migration and test reopening existing data.
+- Keep the native package, database and preferences separate from Solar 3 and older previews. Users explicitly choose backup copies. Room upgrades cover native databases only. When changing the schema, commit its generated JSON, register the migration and test reopening existing data.
 - The legacy update tooling targets the existing .NET identity and key. A new production installation or upgrade path requires separate approval and verification.
 
 ## Legacy .NET MAUI implementation
