@@ -31,8 +31,8 @@ adb logcat -c
 instrument() {
     local cls=$1
     shift
-    adb shell am instrument -w "$@" -e class "solar.master.$cls" "$pkg.test/solar.master.SolarTestRunner" | tee "$work/result"
-    grep -q 'OK (' "$work/result"
+    adb shell am instrument -w -e disposableAvd true "$@" -e class "solar.master.$cls" "$pkg.test/solar.master.SolarTestRunner" | tee "$work/result"
+    grep -Eq 'OK \([1-9][0-9]* tests?\)' "$work/result"
 }
 launch() {
     adb shell am start -W -S -a android.intent.action.MAIN -c android.intent.category.LAUNCHER -n "$pkg/solar.master.MainActivity"
@@ -45,6 +45,7 @@ launch() {
 }
 details() {
     "$ANDROID_HOME/build-tools/36.0.0/apksigner" verify --print-certs "$apk" | grep 'certificate SHA-256 digest'
+    adb shell pm list packages -U "$pkg" | tr -d '\r' | grep -F "package:$pkg uid:"
     adb shell dumpsys package "$pkg" | tr -d '\r' | grep -E '^ +(versionCode|firstInstallTime|appId|userId)='
 }
 details | tee "$work/prior"
@@ -55,7 +56,7 @@ launch 'Lectura guardada.*LAB-A'
 adb install -r "$apk"
 adb install -r -t "$testapk"
 details | tee "$work/current"
-grep -Eq ' (appId|userId)=[0-9]+' "$work/prior"
+grep -Eq ' uid:[0-9]+' "$work/prior"
 grep -Eq ' firstInstallTime=[0-9]' "$work/prior"
 code=$(sed -n 's/^ *versionCode = \([0-9]*\)$/\1/p' app/build.gradle.kts)
 [[ $code =~ ^[0-9]+$ ]]

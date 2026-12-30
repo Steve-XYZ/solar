@@ -237,7 +237,10 @@ class StoreTest {
         for (sql in listOf(
             "UPDATE connection_sessions SET EstimatedChargedWattHours=EstimatedChargedWattHours+1 WHERE DeviceId='LAB-B'",
             "UPDATE flows SET endMs=endMs+2000 WHERE DeviceId='LAB-B'",
-            "UPDATE flows SET wh=wh+1 WHERE DeviceId='LAB-B'"
+            "UPDATE flows SET wh=wh+1 WHERE DeviceId='LAB-B'",
+            "UPDATE flows SET t=t+1 WHERE Session=4 AND sign=-1",
+            "UPDATE flows SET sign=1 WHERE Session=4 AND sign=-1",
+            "DELETE FROM flows WHERE Session=4 AND sign=-1"
         )) {
             val file = File.createTempFile("changed-session-", ".db3", context.cacheDir)
             try {

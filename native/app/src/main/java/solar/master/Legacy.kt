@@ -156,6 +156,7 @@ private suspend fun merge(db: EnergyDb, saved: SQLiteDatabase): Int {
     val dest = db.openHelper.writableDatabase
     val dao = db.dao()
     val sessions = mutableMapOf<Long, Pair<String, Long>>()
+    val matchedFlows = mutableMapOf<Pair<String, Long>, Int>()
     val now = System.currentTimeMillis()
     val samples = ImportedSamples(dao)
     fun rows(table: String, handle: (Cursor) -> Unit) {
@@ -183,6 +184,7 @@ private suspend fun merge(db: EnergyDb, saved: SQLiteDatabase): Int {
                 (end != null && existing.end != end) || (end == null && existing.reason != "Restaurada"))) {
             throw HistoryOverlapException()
         }
+        if (existing != null) matchedFlows[device to existing.id] = 0
         val id = existing?.id ?: dao.start(incoming)
         sessions[obj.getLong("Id")] = device to id
     }
@@ -203,9 +205,15 @@ private suspend fun merge(db: EnergyDb, saved: SQLiteDatabase): Int {
         val device = f.getString("DeviceId")
         val session = localId(device, f.getLong("Session"))
         val flow = StoredFlow(device, session, f.getLong("t"), f.getLong("endMs"), f.getInt("sign"), f.getDouble("wh"))
-        val existing = dao.flowForImport(device, session, flow.t, flow.sign)
-        if (existing == null) dao.add(flow)
-        else if (flow != existing) throw HistoryOverlapException()
+        val matched = matchedFlows[device to session]
+        if (matched == null) dao.add(flow)
+        else {
+            if (flow != dao.flowForImport(device, session, flow.t, flow.sign)) throw HistoryOverlapException()
+            matchedFlows[device to session] = matched + 1
+        }
+    }
+    for ((key, count) in matchedFlows) {
+        if (count != dao.flowCountForImport(key.first, key.second)) throw HistoryOverlapException()
     }
 
     for (table in listOf("devices", "diagnostics", "battery_events")) {

@@ -218,6 +218,9 @@ internal interface StoreDao {
     @Query("SELECT * FROM flows WHERE DeviceId=:device AND Session=:session AND t=:start AND sign=:sign")
     fun flowForImport(device: String, session: Long, start: Long, sign: Int): StoredFlow?
 
+    @Query("SELECT count(*) FROM flows WHERE DeviceId=:device AND Session=:session")
+    fun flowCountForImport(device: String, session: Long): Int
+
     @Insert fun start(session: StoredSession): Long
     @Insert(onConflict = OnConflictStrategy.IGNORE)
     fun add(sample: StoredSample): Long

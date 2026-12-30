@@ -11,7 +11,8 @@ class UpgradeTest {
     @Test fun checkInstallation() = runBlocking {
         val context = InstrumentationRegistry.getInstrumentation().targetContext
         check(context.packageName == "com.stevexyz.solarmaster")
-        check(android.os.Build.FINGERPRINT.contains("generic") || android.os.Build.MODEL.contains("sdk"))
+        // The host verifies ro.kernel.qemu on its fresh AVD before installing either APK.
+        check(InstrumentationRegistry.getArguments().getString("disposableAvd") == "true")
         val phase = InstrumentationRegistry.getArguments().getString("phase")
         Store(context).use { store ->
             val model = SolarModel(context, ReplayRadio(), store)
