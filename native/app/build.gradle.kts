@@ -12,8 +12,8 @@ android {
         applicationId = "com.stevexyz.solarmaster.preview"
         minSdk = 26
         targetSdk = 36
-        versionCode = 1
-        versionName = "4.0.0-preview.1"
+        versionCode = 3
+        versionName = "4.0.0-preview.3"
         testInstrumentationRunner = "solar.preview.SolarTestRunner"
     }
     buildFeatures { compose = true; buildConfig = true }

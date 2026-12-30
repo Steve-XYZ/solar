@@ -48,44 +48,17 @@ internal fun Cells(store: Store, snapshot: Snapshot, connect: () -> Unit) {
         Heading("Celdas", large = true)
         Sub(age, Modifier.align(Alignment.CenterVertically))
     }
-    val values = reading.cells.filter { it.isFinite() }
-    val min = values.minOrNull()
-    val max = values.maxOrNull()
-    val mean = values.average()
-    val quiet = MaterialTheme.colorScheme.onSurfaceVariant
-    val text = if (live) MaterialTheme.colorScheme.onSurface else quiet
-    Panel {
-        CompositionLocalProvider(LocalContentColor provides text) {
-            Metrics("Mínima" to fmt(min, 3, " V"), "Diferencia" to fmt(reading.delta, 0, " mV"),
-                "Máxima" to fmt(max, 3, " V"))
-        }
-    }
     val requester = remember { BringIntoViewRequester() }
     val scope = rememberCoroutineScope()
     var chosen by rememberSaveable(reading.device) { mutableIntStateOf(0) }
     var inspection by rememberSaveable { mutableIntStateOf(0) }
-    Surface(Modifier.fillMaxWidth(), shape = RoundedCornerShape(20.dp), color = MaterialTheme.colorScheme.surface,
-        contentColor = text) {
-        BoxWithConstraints(Modifier.padding(horizontal = 12.dp, vertical = 4.dp)) {
-            val compact = maxWidth < 290.dp * LocalDensity.current.fontScale
-            Column {
-                repeat(maxOf(8, reading.cells.size)) { i ->
-                    if (i != 0) HorizontalDivider()
-                    val voltage = reading.cells.getOrNull(i)?.takeIf { it.isFinite() }
-                    val mark = when {
-                        min == max || voltage == null -> ""
-                        voltage == min -> "mín"
-                        voltage == max -> "máx"
-                        else -> ""
-                    }
-                    VoltageRow(i, voltage, mark, mean, live, compact) {
-                        chosen = i
-                        inspection++
-                        scope.launch { requester.bringIntoView() }
-                    }
-                }
-            }
-        }
+    // System samples and age ticks often leave the voltage vector unchanged.
+    // Reuse the equal vector so Compose can skip the entire table in that case.
+    val cells = remember(reading.cells) { reading.cells }
+    VoltageTable(cells, reading.delta, live) { index ->
+        chosen = index
+        inspection++
+        scope.launch { requester.bringIntoView() }
     }
     Sub("Toca una celda para ver su historial. Cada barra indica la desviación respecto a la media " +
         "(hasta ±20 mV). Una lectura máxima o mínima aislada no indica un desequilibrio. Balanceo activo sin verificar.")
@@ -95,6 +68,41 @@ internal fun Cells(store: Store, snapshot: Snapshot, connect: () -> Unit) {
     Panel { Temperatures(reading, live, snapshot.live) }
     Column(Modifier.fillMaxWidth().bringIntoViewRequester(requester), verticalArrangement = Arrangement.spacedBy(12.dp)) {
         CellHistory(store, reading, chosen, inspection)
+    }
+}
+
+@Composable
+private fun VoltageTable(cells: List<Double>, delta: Double?, live: Boolean, inspect: (Int) -> Unit) {
+    val values = cells.filter { it.isFinite() }
+    val min = values.minOrNull()
+    val max = values.maxOrNull()
+    val mean = values.average()
+    val quiet = MaterialTheme.colorScheme.onSurfaceVariant
+    val text = if (live) MaterialTheme.colorScheme.onSurface else quiet
+    Panel {
+        CompositionLocalProvider(LocalContentColor provides text) {
+            Metrics("Mínima" to fmt(min, 3, " V"), "Diferencia" to fmt(delta, 0, " mV"),
+                "Máxima" to fmt(max, 3, " V"))
+        }
+    }
+    Surface(Modifier.fillMaxWidth(), shape = RoundedCornerShape(20.dp), color = MaterialTheme.colorScheme.surface,
+        contentColor = text) {
+        BoxWithConstraints(Modifier.padding(horizontal = 12.dp, vertical = 4.dp)) {
+            val compact = maxWidth < 290.dp * LocalDensity.current.fontScale
+            Column {
+                repeat(maxOf(8, cells.size)) { i ->
+                    if (i != 0) HorizontalDivider()
+                    val voltage = cells.getOrNull(i)?.takeIf { it.isFinite() }
+                    val mark = when {
+                        min == max || voltage == null -> ""
+                        voltage == min -> "mín"
+                        voltage == max -> "máx"
+                        else -> ""
+                    }
+                    VoltageRow(i, voltage, mark, mean, live, compact) { inspect(i) }
+                }
+            }
+        }
     }
 }
 

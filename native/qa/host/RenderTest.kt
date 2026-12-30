@@ -1,7 +1,10 @@
 package solar.preview
 
 import android.graphics.Bitmap
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.test.*
+import androidx.lifecycle.Lifecycle
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.core.view.drawToBitmap
 import org.robolectric.shadows.ShadowDialog
@@ -50,6 +53,162 @@ class RenderTest {
 
     private fun waitText(label: String) {
         compose.waitUntil(30000) { compose.onAllNodesWithText(label, substring=true).fetchSemanticsNodes().isNotEmpty() }
+    }
+
+    private fun tab(label: String) = compose.onNode(
+        hasText(label) and SemanticsMatcher.expectValue(SemanticsProperties.Role, Role.Tab)
+    )
+
+    private fun switch(label: String) {
+        tab(label).assertIsDisplayed().performClick()
+        tab(label).assertIsSelected()
+    }
+
+    // Queue the entire touch sequence before synchronizing. A separate performClick per tab
+    // would wait for idle between taps and miss the case where another tab is still loading.
+    private fun burst(vararg destinations: String) {
+        val targets = destinations.map { tab(it).assertIsDisplayed().fetchSemanticsNode().boundsInRoot.center }
+        compose.onRoot().performTouchInput {
+            for (point in targets) {
+                down(point)
+                advanceEventTime(12)
+                up()
+                advanceEventTime(12)
+            }
+        }
+        val selected = destinations.last()
+        tab(selected).assertIsSelected()
+        destinations.toSet().minus(selected).forEach { tab(it).assertIsNotSelected() }
+    }
+
+    private fun back() = compose.activityRule.scenario.onActivity { it.onBackPressedDispatcher.onBackPressed() }
+
+    @Test fun repeatedTabsDuringSetupLivePollingAndResume() {
+        launch()
+        val gate = CompletableDeferred<Unit>()
+        app.radio.connectionGate = gate
+        try {
+            click("Conectar")
+            click("Iniciar búsqueda")
+            waitText("PC-5C0A")
+            click("Conectar")
+            compose.waitUntil(10_000) { app.radio.connections.get() == 1 }
+            back()
+            burst("Energía", "Sistema", "Resumen", "Celdas")
+            Assert.assertEquals(BlePhase.CONNECTING, model.session.state.value.phase)
+        } finally {
+            gate.complete(Unit)
+        }
+        waitText("3,316 V")
+        val first = requireNotNull(model.session.state.value.reading)
+        repeat(4) {
+            burst("Energía", "Sistema", "Celdas", "Resumen", "Energía")
+            waitText("Potencia media")
+            switch("Celdas")
+            waitText("Temperaturas")
+            switch("Sistema")
+            waitText("Modo oscuro")
+            switch("Resumen")
+            waitText("Diferencia 9 mV")
+        }
+        compose.waitUntil(20_000) {
+            val latest = model.session.state.value.reading
+            latest != null && latest.time > first.time && (latest.cellsTime ?: 0) > (first.cellsTime ?: 0)
+        }
+        Assert.assertEquals(1, app.radio.connections.get())
+        switch("Sistema")
+        click("Reconexión automática")
+        Assert.assertTrue(model.auto.value)
+        compose.activityRule.scenario.moveToState(Lifecycle.State.CREATED)
+        Assert.assertEquals(BlePhase.IDLE, model.session.state.value.phase)
+        compose.activityRule.scenario.moveToState(Lifecycle.State.RESUMED)
+        burst("Resumen", "Energía", "Sistema", "Celdas")
+        compose.waitUntil(20_000) {
+            app.radio.connections.get() == 2 && model.session.state.value.reading?.cells?.size == 8
+        }
+        waitText("3,316 V")
+        model.session.disconnect()
+        switch("Resumen")
+        waitText("Lectura guardada")
+        runBlocking {
+            val rows = model.store.recent(battery.id).first()
+            Assert.assertTrue(rows.first().time > first.time)
+            Assert.assertTrue(rows.all { it.device == battery.id })
+        }
+    }
+
+    @Test @Config(qualifiers = "es-rES-w320dp-h640dp-port-xhdpi")
+    fun narrowOfflineBurstsPreserveChartsCalculatorAndBack() {
+        launch(dark = true)
+        switch("Energía")
+        click("7 d")
+        waitText("Potencia media")
+        click("Calculadora")
+        click("100 W")
+        compose.onNodeWithTag("autonomy").assertTextContains("≈", substring = true)
+        click("Cerrar")
+        repeat(3) {
+            burst("Sistema", "Resumen", "Celdas", "Energía", "Sistema", "Celdas")
+            switch("Energía")
+            tab("7 d").assertIsSelected()
+            waitText("Potencia media")
+            switch("Resumen")
+            waitText("Lectura guardada")
+        }
+        switch("Sistema")
+        click("Datos locales")
+        click("Lecturas recientes")
+        waitText("Mostrar más lecturas")
+        back()
+        waitText("Historial del teléfono")
+        back()
+        tab("Sistema").assertIsSelected()
+        back()
+        tab("Resumen").assertIsSelected()
+        switch("Energía")
+        compose.activityRule.scenario.recreate()
+        tab("Energía").assertIsSelected()
+        tab("7 d").assertIsSelected()
+        waitText("Potencia media")
+        burst("Celdas", "Resumen", "Energía", "Sistema")
+        Assert.assertEquals(0, app.radio.connections.get())
+        Assert.assertEquals(20, runBlocking { model.store.recent(battery.id).first().size })
+    }
+
+    @Test fun visitedTabsExposeOnlyActiveControlsAndRestoreScroll() {
+        launch()
+        switch("Energía")
+        waitText("Potencia media")
+        click("Comparar periodos")
+        val cycles = compose.onNodeWithText("Ciclos equivalentes", substring = true)
+        cycles.performScrollTo().assertIsDisplayed()
+        switch("Celdas")
+        compose.onNodeWithText("Calculadora").assertDoesNotExist()
+        click("C4")
+        waitText("Celda 4 · V")
+        val cell = compose.onNodeWithText("Celda 4 · V")
+        cell.performScrollTo().assertIsDisplayed()
+        switch("Sistema")
+        compose.onNodeWithText("C4").assertDoesNotExist()
+        click("Modo oscuro")
+        Assert.assertTrue(model.dark.value)
+        switch("Resumen")
+        compose.onNodeWithText("Modo oscuro").assertDoesNotExist()
+        compose.onNodeWithText("Conectar").assertIsDisplayed()
+        compose.onNodeWithText("Calculadora").assertDoesNotExist()
+        compose.onNodeWithText("Temperaturas").assertDoesNotExist()
+        switch("Celdas")
+        cell.assertIsDisplayed()
+        switch("Energía")
+        cycles.assertIsDisplayed()
+        compose.onNodeWithText("Conectar").assertIsNotDisplayed()
+        compose.onNodeWithText("C4").assertDoesNotExist()
+        click("Calculadora")
+        waitText("Potencia (W)")
+        click("Cerrar")
+        back()
+        tab("Resumen").assertIsSelected()
+        compose.onNodeWithText("Conectar").assertIsDisplayed()
     }
 
     private fun seed() = runBlocking(Dispatchers.IO) {

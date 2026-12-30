@@ -1,6 +1,5 @@
 package solar.preview
 
-import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.gestures.detectHorizontalDragGestures
 import androidx.compose.foundation.gestures.detectTapGestures
@@ -15,6 +14,11 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawWithCache
+import androidx.compose.ui.graphics.Paint
+import androidx.compose.ui.graphics.nativeCanvas
+import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.drawscope.drawIntoCanvas
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.luminance
@@ -72,7 +76,7 @@ internal fun HistoryChart(data: ChartData, selectedCell: Int?, inspection: Int) 
             Text(metric.label, Modifier.weight(1f), color = MaterialTheme.colorScheme.onSurface)
             Icon(Icons.Default.KeyboardArrowDown, null)
         }
-        DropdownMenu(expanded = menu, onDismissRequest = { menu = false }) {
+        DropdownMenu(expanded = menu && LocalTabVisible.current, onDismissRequest = { menu = false }) {
             metrics.forEachIndexed { i, option ->
                 DropdownMenuItem(text = { Text(option.label) }, modifier = Modifier.semantics { selected = i == index },
                     onClick = { index = i; menu = false })
@@ -185,9 +189,10 @@ private fun Plot(
         }
     }
     val currentWindow by rememberUpdatedState(window)
+    val cursorPoint by rememberUpdatedState(selected)
     Column(verticalArrangement = Arrangement.spacedBy(3.dp)) {
         Axis(high, "100 %")
-        Canvas(Modifier.fillMaxWidth().height(148.dp)
+        Spacer(Modifier.fillMaxWidth().height(148.dp)
             .semantics { contentDescription = "Historial en hora local · ${metric.label}" }
             .pointerInput(bounds) {
                 detectTapGestures { p -> onScrub(currentWindow.timeAt(p.x / size.width)) }
@@ -197,31 +202,69 @@ private fun Plot(
                     if (currentWindow == bounds) onScrub(bounds.timeAt(change.position.x / size.width))
                     else onPan(currentWindow.pan(-delta.toDouble() / size.width, bounds))
                 }
-            }) {
-            val pad = 5.dp.toPx()
-            fun x(p: HistoryPoint) = pad + (size.width - 2 * pad) * window.fraction(p.center)
-            fun y(v: Double) = pad + (size.height - 2 * pad) * ((high - v) / (high - low)).toFloat()
-            fun point(p: HistoryPoint) = Offset(x(p), y(metric.read(p)!!))
-            fun grid(v: Double, color: Color) = drawLine(color, Offset(0f, y(v)), Offset(size.width, y(v)), 1.dp.toPx())
-            grid(high, colors.outlineVariant)
-            grid(low, colors.outlineVariant)
-            if (power) grid(0.0, colors.onSurfaceVariant.copy(alpha = .65f))
-            points.forEachIndexed { i, p ->
-                val here = point(p)
-                if (power && p.low != null && p.high != null)
-                    drawLine(colors.primary.copy(alpha = 0.25f), Offset(here.x, y(p.low)), Offset(here.x, y(p.high)), 2.dp.toPx())
-                val prev = points.getOrNull(i - 1)
-                if (prev != null && prev.connectsTo(p))
-                    drawLine(colors.primary, point(prev), here, 1.8.dp.toPx())
-                drawCircle(colors.primary, 1.4.dp.toPx(), here)
-                if (overlay && p.soc != null && p.soc in 0.0..100.0)
-                    drawCircle(colors.tertiary, 1.3.dp.toPx(),
-                        Offset(here.x, pad + (size.height - 2 * pad) * (1f - p.soc.toFloat() / 100f)))
-            }
-            val cursor = point(selected)
-            drawLine(amber, Offset(cursor.x, 0f), Offset(cursor.x, size.height), 1.dp.toPx())
-            drawCircle(amber, 4.dp.toPx(), cursor)
-        }
+            }.drawWithCache {
+                val pad = 5.dp.toPx()
+                fun x(p: HistoryPoint) = pad + (size.width - 2 * pad) * window.fraction(p.center)
+                fun y(v: Double) = pad + (size.height - 2 * pad) * ((high - v) / (high - low)).toFloat()
+                fun point(p: HistoryPoint) = Offset(x(p), y(metric.read(p)!!))
+                fun paint(color: Color, width: Float, round: Boolean = false) = Paint().apply {
+                    this.color = color
+                    strokeWidth = width
+                    if (round) strokeCap = StrokeCap.Round
+                }
+                // Batch independent line segments and dots. Never join gaps or
+                // omit extrema, isolated samples, or optional charge markers.
+                val samples = FloatArray(points.size * 2)
+                val lines = FloatArray((points.size - 1) * 4)
+                val extrema = if (power) FloatArray(points.size * 4) else FloatArray(0)
+                val soc = if (overlay) FloatArray(samples.size) else FloatArray(0)
+                var lineCount = 0
+                var extremaCount = 0
+                var socCount = 0
+                points.forEachIndexed { i, p ->
+                    val here = point(p)
+                    samples[i * 2] = here.x
+                    samples[i * 2 + 1] = here.y
+                    if (power && p.low != null && p.high != null) {
+                        extrema[extremaCount++] = here.x
+                        extrema[extremaCount++] = y(p.low)
+                        extrema[extremaCount++] = here.x
+                        extrema[extremaCount++] = y(p.high)
+                    }
+                    if (i > 0 && points[i - 1].connectsTo(p)) {
+                        lines[lineCount++] = samples[i * 2 - 2]
+                        lines[lineCount++] = samples[i * 2 - 1]
+                        lines[lineCount++] = here.x
+                        lines[lineCount++] = here.y
+                    }
+                    if (overlay && p.soc != null && p.soc in 0.0..100.0) {
+                        soc[socCount++] = here.x
+                        soc[socCount++] = pad + (size.height - 2 * pad) * (1f - p.soc.toFloat() / 100f)
+                    }
+                }
+                val rangeInk = paint(colors.primary.copy(alpha = 0.25f), 2.dp.toPx())
+                val lineInk = paint(colors.primary, 1.8.dp.toPx())
+                val pointInk = paint(colors.primary, 2.8.dp.toPx(), true)
+                val chargeInk = paint(colors.tertiary, 2.6.dp.toPx(), true)
+                onDrawBehind {
+                    fun grid(v: Double, color: Color) =
+                        drawLine(color, Offset(0f, y(v)), Offset(size.width, y(v)), 1.dp.toPx())
+                    grid(high, colors.outlineVariant)
+                    grid(low, colors.outlineVariant)
+                    if (power) grid(0.0, colors.onSurfaceVariant.copy(alpha = .65f))
+                    drawIntoCanvas {
+                        // Compose 1.8 drawRawPoints loops over individual primitives.
+                        val canvas = it.nativeCanvas
+                        if (extremaCount > 0) canvas.drawLines(extrema, 0, extremaCount, rangeInk.asFrameworkPaint())
+                        if (lineCount > 0) canvas.drawLines(lines, 0, lineCount, lineInk.asFrameworkPaint())
+                        canvas.drawPoints(samples, pointInk.asFrameworkPaint())
+                        if (socCount > 0) canvas.drawPoints(soc, 0, socCount, chargeInk.asFrameworkPaint())
+                    }
+                    val cursor = point(cursorPoint)
+                    drawLine(amber, Offset(cursor.x, 0f), Offset(cursor.x, size.height), 1.dp.toPx())
+                    drawCircle(amber, 4.dp.toPx(), cursor)
+                }
+            })
         Axis(low, "0 %")
         BoxWithConstraints(Modifier.fillMaxWidth()) {
             val short = maxWidth < 245.dp * LocalDensity.current.fontScale

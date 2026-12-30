@@ -18,3 +18,11 @@ The recovery test seeds an interrupted startup marker in a test-only Application
 The midnight scenario creates a disposable SQLite database from the Android test fixture, opens it through the production import path, checks the same local instant on the dashboard and recent readings, recreates MainActivity, exercises Android Back, and verifies the stored UTC milliseconds. The host suite controls its test timezone for that scenario. It does not test the Android file picker.
 
 The separate multi-device scenario imports the complete synthetic .NET SQLite backup. It simulates Bluetooth permission denial, navigates back, changes the offline history filter, verifies the selected device on the dashboard and recent page, and checks that no Bluetooth identity or reconnect setting was acquired from the backup.
+
+## Tab switching regression tests
+
+Three scenarios exercise the bottom bar through MainActivity. The first two queue 50 touches in ten bursts without waiting for Compose to become idle between taps. Each burst checks the last destination and its selected state. Another 23 individual tab choices synchronize between taps. The touch injector advances synthetic event timestamps by 12 ms between down and up and another 12 ms to the next tap. This checks input handling and navigation state. Use Android frame traces on a device for latency measurements.
+
+- `repeatedTabsDuringSetupLivePollingAndResume` holds the fake radio in connection setup during the first burst. It then checks continued system and cell updates, background disconnect, one automatic reconnect on resume and retained Room readings after manual disconnect.
+- `narrowOfflineBurstsPreserveChartsCalculatorAndBack` uses the 320 dp layout with 150% text. It checks the calculator and seven-day chart selection, traverses the local history Back stack, recreates the activity and verifies the offline rows without opening a radio connection.
+- `visitedTabsExposeOnlyActiveControlsAndRestoreScroll` revisits a selected cell chart and expanded energy comparison after a theme change. It checks that scrolled content remains visible and that controls from hidden pages stay out of the merged semantics tree.

@@ -25,13 +25,18 @@ class RenderRadio : BleTransport {
     @Volatile var diagnostic = false
     @Volatile var pause = false
     @Volatile var charging = false
+    @Volatile var connectionGate: CompletableDeferred<Unit>? = null
+    val connections = java.util.concurrent.atomic.AtomicInteger()
     override fun unavailable() = blocked
     override fun scan() = flowOf(BleDevice("PC-5C0A", "LAB", -51))
     override fun open(device: BleDevice): BleLink = object : BleLink {
         override val lost = CompletableDeferred<String>()
         private val responses = Channel<ByteArray>(Channel.UNLIMITED)
         private var sequence = 0
-        override suspend fun connect() = Unit
+        override suspend fun connect() {
+            connections.incrementAndGet()
+            connectionGate?.await()
+        }
         override suspend fun discover() = if (diagnostic) emptyList() else listOf(BleService(PACE_SERVICE, listOf(
             BleCharacteristic(PACE_NOTIFY, 8, listOf(CCCD)), BleCharacteristic(PACE_WRITE, 2))))
         override suspend fun mtu() = 247
