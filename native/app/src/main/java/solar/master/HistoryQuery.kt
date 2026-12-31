@@ -115,6 +115,47 @@ internal class HistoryRollups(private val db: SupportSQLiteDatabase) {
     }
 }
 
+// DeviceId, Width and T uniquely identify a UTC bucket. Daily totals and comparisons
+// need only energy and coverage, so avoid rebuilding every sensor and cell series.
+internal suspend fun SupportSQLiteDatabase.hourlyEnergy(
+    device: String, from: Long, at: Long
+): List<HourlyEnergy> {
+    val context = currentCoroutineContext()
+    return query("""SELECT T,I,O,C FROM archive
+        WHERE DeviceId=? AND Width=? AND T BETWEEN ? AND ? ORDER BY T""",
+        arrayOf<Any>(device, HOUR, from, at)).use { c ->
+        buildList {
+            while (c.moveToNext()) {
+                context.ensureActive()
+                add(HourlyEnergy(c.getLong(0), c.getDouble(1), c.getDouble(2), c.getLong(3)))
+            }
+        }
+    }
+}
+
+// Keep the same grouping and addition order as the full "Todo" plot, including
+// partial intervals and the distinction between a measured zero and no coverage.
+internal suspend fun SupportSQLiteDatabase.lifetimeEnergy(
+    device: String, first: Long, at: Long
+): EnergyPair? {
+    val context = currentCoroutineContext()
+    val stride = HistoryScale.select(0, at - first).stride
+    return query("""SELECT T/?1*?1 AS stamp,total(I),total(O),total(C) FROM archive
+        WHERE DeviceId=?2 AND Width=?3 AND T BETWEEN ?4 AND ?5 GROUP BY stamp ORDER BY stamp""",
+        arrayOf<Any>(stride, device, HOUR, first, at)).use { c ->
+        var input = 0.0
+        var output = 0.0
+        var measured = false
+        while (c.moveToNext()) {
+            context.ensureActive()
+            input += c.getDouble(1)
+            output += c.getDouble(2)
+            if (c.getLong(3) > 0) measured = true
+        }
+        if (measured) EnergyPair(input, output) else null
+    }
+}
+
 private val archiveQuery = """SELECT T/?1*?1 AS stamp, min(First), max(Last), total(I), total(O),
     total(C), sum(N0), min(L0), max(H0), ${fields { i ->
         if (i == 3 || i == 5) "max(H$i)" else "total(S$i)/sum(N$i)"

@@ -105,6 +105,15 @@ class Store(context: Context, name: String = "solar-native.db") : Closeable {
         db.openHelper.readableDatabase.history(device, from, Long.MAX_VALUE, HistoryScale(HOUR, HOUR))
     }
 
+    internal suspend fun hourlyEnergy(device: String, from: Long, at: Long) = withContext(Dispatchers.IO) {
+        db.openHelper.readableDatabase.hourlyEnergy(device, from, at)
+    }
+
+    internal suspend fun lifetimeEnergy(device: String, at: Long) = withContext(Dispatchers.IO) {
+        val first = dao.earliestHour(device) ?: return@withContext null
+        db.openHelper.readableDatabase.lifetimeEnergy(device, first, at)
+    }
+
     suspend fun flows(device: String, from: Long): List<HistoryFlow> = dao.flows(device, from)
 
     suspend fun export(out: OutputStream, device: String, csv: Boolean) = withContext(Dispatchers.IO) {

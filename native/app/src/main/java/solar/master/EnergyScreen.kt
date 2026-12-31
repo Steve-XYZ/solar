@@ -107,9 +107,9 @@ private fun History(store: Store, device: String, selectedCell: Int? = null, ins
                         val points = store.range(device, requested, now)
                         if (energy) ChartData(
                             now, requested, points,
-                            store.hours(device, now - 91 * DAY),
+                            store.hourlyEnergy(device, now - 91 * DAY, now),
                             store.flows(device, if (requested == 0) 0L else now - requested * HOUR),
-                            if (requested == 0) points else store.range(device, 0, now),
+                            if (requested == 0) points.energy() else store.lifetimeEnergy(device, now),
                         ) else ChartData(now, requested, points)
                     }
                     val totals = if (energy) withContext(Dispatchers.Default) {
@@ -214,7 +214,7 @@ internal fun ChartLine(name: String, value: String) {
 @Composable
 private fun Comparisons(data: ChartData) {
     val selected = data.points.energy()
-    val total = data.lifetime.energy()
+    val total = data.lifetime
     fun pair(value: EnergyPair?) = value?.let { kWhText(it.inWh) + " / " + kWhText(it.outWh) } ?: "—"
     ChartLine("Entrada / salida · ${periods[data.hours]}", pair(selected))
     ChartLine("Media neta / pico de salida", fmt(data.mean, 0, " W") + " / " + fmt(data.peakOut, 0, " W"))

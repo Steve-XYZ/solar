@@ -9,13 +9,15 @@ import kotlin.math.roundToLong
 internal val periods = linkedMapOf(1 to "1 h", 6 to "6 h", 24 to "24 h", 168 to "7 d",
     720 to "30 d", 2160 to "90 d", 0 to "Todo")
 
+internal data class HourlyEnergy(val t: Long, val inWh: Double, val outWh: Double, val covered: Long)
+
 internal data class ChartData(
     val at: Long,
     val hours: Int,
     val points: List<HistoryPoint>,
-    val hourly: List<HistoryPoint> = emptyList(),
+    val hourly: List<HourlyEnergy> = emptyList(),
     val sessions: List<HistoryFlow> = emptyList(),
-    val lifetime: List<HistoryPoint> = emptyList(),
+    val lifetime: EnergyPair? = null,
 ) {
     val span = if (hours > 0) hours * HOUR else (at - (points.firstOrNull()?.first ?: at)).coerceAtLeast(0)
     val count = points.sumOf { it.count }
@@ -28,8 +30,11 @@ internal data class ChartData(
     fun comparison(days: Int): Pair<Double?, Double?> {
         val cutoff = at - days * 24L * HOUR
         val start = at - days * 48L * HOUR
-        return hourly.filter { it.t in cutoff..at }.energy()?.outWh to
-            hourly.filter { it.t in start until cutoff }.energy()?.outWh
+        fun discharge(range: LongRange): Double? {
+            val rows = hourly.filter { it.t in range }
+            return if (rows.any { it.covered > 0 }) rows.sumOf { it.outWh } else null
+        }
+        return discharge(cutoff..at) to discharge(start until cutoff)
     }
 }
 
