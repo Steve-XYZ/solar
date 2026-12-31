@@ -95,46 +95,54 @@ private fun History(store: Store, device: String, selectedCell: Int? = null, ins
     val load by produceState(Load(), range, retries, owner, zone, detailed) {
         owner.lifecycle.repeatOnLifecycle(Lifecycle.State.STARTED) {
             while (currentCoroutineContext().isActive) {
+                var untilRefresh = 30_000L
                 try {
                     val requested = range
                     val now = System.currentTimeMillis()
                     // A tab returning inside the normal chart refresh interval can
                     // reuse its current period. Do not reset the deadline on each tap.
                     val last = value
-                    val prior = last.data
-                    if (prior != null && prior.hours == requested && last.zone == zone &&
-                        !last.failed && last.retry == retries && last.detailed == detailed &&
-                        now - prior.at in 0L until 30_000L &&
-                        (!energy || last.distribution?.today == java.time.LocalDate.now(zone))) {
+                    val prior = last.data?.takeIf {
+                        it.hours == requested && last.zone == zone && !last.failed && last.retry == retries &&
+                            now - it.at in 0L until 30_000L &&
+                            (!energy || last.distribution?.today == java.time.LocalDate.now(zone))
+                    }
+                    if (prior != null && last.detailed == detailed) {
                         delay(30_000L - (now - prior.at))
                         continue
                     }
+                    // Opening a detail must not move the right edge of a zoomed plot,
+                    // query its points again or restart the refresh interval.
+                    val at = prior?.at ?: now
                     if (last.failed) value = last.copy(failed = false)
                     val attempt = retries
                     // Room and Store dispatch their queries to IO. Prepare all view data
                     // off the UI thread before handing back one complete result.
                     value = withContext(Dispatchers.Default) {
-                        val points = store.range(device, requested, now)
+                        val points = prior?.points ?: store.range(device, requested, at)
                         val result = if (energy) ChartData(
-                            now, requested, points,
-                            store.hourlyEnergy(device, summaryStart(now, zone, detailed), now),
-                            if (detailed) store.flows(device, if (requested == 0) 0L else now - requested * HOUR)
+                            at, requested, points,
+                            store.hourlyEnergy(device, summaryStart(at, zone, detailed), at),
+                            if (detailed) store.flows(device, if (requested == 0) 0L else at - requested * HOUR)
                             else emptyList(),
                             when {
                                 !detailed -> null
                                 requested == 0 -> points.energy()
-                                else -> store.lifetimeEnergy(device, now)
+                                else -> store.lifetimeEnergy(device, at)
                             },
-                        ) else ChartData(now, requested, points)
+                        ) else ChartData(at, requested, points)
                         val totals = if (energy) result.distribution(zone) else null
                         Load(result, totals, zone, attempt, detailed = detailed)
+                    }
+                    if (prior != null) {
+                        untilRefresh = (30_000L - (System.currentTimeMillis() - at)).coerceIn(0L, 30_000L)
                     }
                 } catch (e: CancellationException) {
                     throw e
                 } catch (_: Exception) {
                     value = value.copy(failed = true)
                 }
-                delay(30_000)
+                delay(untilRefresh)
             }
         }
     }
