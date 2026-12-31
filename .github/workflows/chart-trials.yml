@@ -1,4 +1,4 @@
-name: First activation diagnosis
+name: Matched activation and presentation
 on:
   push:
     branches: [perf/solar-first-chart]
@@ -6,6 +6,10 @@ permissions:
   contents: read
 jobs:
   emulator:
+    strategy:
+      fail-fast: false
+      matrix:
+        harness: [activation, compare]
     runs-on: ubuntu-24.04
     timeout-minutes: 25
     steps:
@@ -36,4 +40,4 @@ jobs:
           adb shell input keyevent 82
           adb shell wm size
           adb shell wm density
-          bash native/qa/install/activation.sh ba47e5d9c5acc05107784bfd2ee6110b71659c0b
+          bash native/qa/install/${{ matrix.harness }}.sh ba47e5d9c5acc05107784bfd2ee6110b71659c0b

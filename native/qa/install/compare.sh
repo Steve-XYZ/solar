@@ -34,9 +34,9 @@ for profile in standard narrow; do
         adb shell wm density 320
         adb shell settings put system font_scale 1.5
     fi
-    for trial in 1 2 3; do
+    for trial in 1 2 3 4; do
         order=(base candidate)
-        if [[ $profile == standard && $trial == 2 || $profile == narrow && $trial != 2 ]]; then
+        if [[ $profile == standard && $((trial % 2)) == 0 || $profile == narrow && $((trial % 2)) == 1 ]]; then
             order=(candidate base)
         fi
         for build in "${order[@]}"; do
@@ -44,24 +44,46 @@ for profile in standard narrow; do
             apk="$work/$build/native/app/build/outputs/apk"
             adb install -r "$apk/release/app-release.apk"
             adb install -r -t "$apk/androidTest/release/app-release-androidTest.apk"
-            for cold in true false; do
+            control=immediate
+            if [[ $trial == 2 || $trial == 3 ]]; then control=ordinary; fi
+            for pass in charts switches "$control"; do
+                echo "PASS $pass"
+                stem="$work/$profile-$build-$trial-$pass"
+                options=()
+                case "$pass" in
+                    charts) options=(-e coldCharts true) ;;
+                    switches) ;;
+                    *) options=(-e activation "$pass") ;;
+                esac
                 adb logcat -c
-                adb shell am instrument -w -e tabTrace true -e coldCharts "$cold" -e class solar.master.TabTraceTest \
-                    "$pkg.test/solar.master.SolarTestRunner" | tee "$work/result"
-                adb logcat -d -s SolarTabs:I ActivityManager:E > "$work/frames"
-                grep -E 'PLOT |SUBMITTED |START |STOP |ANR in' "$work/frames" || true
+                trace_ok=false
+                if bash native/qa/install/present.sh start "$stem"; then
+                    trace_ok=true
+                else
+                    echo 'UNAVAILABLE SurfaceFlinger capture'
+                fi
+                adb shell am instrument -w -e tabTrace true -e presentation true "${options[@]}" \
+                    -e class solar.master.TabTraceTest "$pkg.test/solar.master.SolarTestRunner" | tee "$work/result"
+                adb logcat -d -v threadtime -s SolarTabs:I ActivityManager:E > "$work/frames"
+                if $trace_ok; then
+                    bash native/qa/install/present.sh stop "$stem" "$work/frames" || echo 'UNAVAILABLE SurfaceFlinger join'
+                fi
+                grep -E 'PLOT |SUBMITTED |START |STOP |SWITCH (warm|first|repeat) |ANR in' "$work/frames" || true
                 grep -q 'OK (1 test)' "$work/result"
                 adb logcat -d -b events -s am_anr:I am_crash:I > "$work/events"
                 if grep -E 'am_(anr|crash).*com[.]stevexyz[.]solarmaster' "$work/events"; then exit 1; fi
-                if [[ $cold == true ]]; then
+                if [[ $pass == charts ]]; then
                     [[ $(grep -c 'SUBMITTED ' "$work/frames") == 2 ]]
                     [[ $(grep -c 'PLOT ' "$work/frames") == 2 ]]
                     python3 native/qa/tab_summary.py "$work/frames"
-                else
+                elif [[ $pass == switches ]]; then
                     [[ $(grep -c 'SWITCH ' "$work/frames") == 38 ]]
                     dest="$work/$profile-$build-$trial.log"
                     cp "$work/frames" "$dest"
                     python3 native/qa/tab_summary.py "$dest"
+                else
+                    [[ $(grep -c 'SWITCH ' "$work/frames") == 8 ]]
+                    grep -E 'SolarTabs: (FRAME|PHASE |PHASES )' "$work/frames"
                 fi
             done
         done

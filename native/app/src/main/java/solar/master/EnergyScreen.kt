@@ -81,6 +81,18 @@ private data class Load(
     val detailed: Boolean = false,
 )
 
+// A result may arrive in the same frame as a tab change, before the outgoing
+// lifecycle is stopped. Keep its last committed content while hidden. On return
+// read the producer directly, including a result delivered during that frame.
+@Composable
+internal fun <T> State<T>.visibleChartValue(): T {
+    var displayed by remember(this) { mutableStateOf(value) }
+    if (!LocalTabVisible.current) return displayed
+    val current = value
+    SideEffect { displayed = current }
+    return current
+}
+
 @Composable
 private fun History(store: Store, device: String, selectedCell: Int? = null, inspection: Int = 0) = key(device) {
     var range by rememberSaveable { mutableIntStateOf(24) }
@@ -92,7 +104,7 @@ private fun History(store: Store, device: String, selectedCell: Int? = null, ins
     val owner = LocalLifecycleOwner.current
     val energy = selectedCell == null
     val zone = ZoneId.systemDefault()
-    val load by produceState(Load(), range, retries, owner, zone, detailed) {
+    val resultState = produceState(Load(), range, retries, owner, zone, detailed) {
         owner.lifecycle.repeatOnLifecycle(Lifecycle.State.STARTED) {
             while (currentCoroutineContext().isActive) {
                 var untilRefresh = 30_000L
@@ -146,6 +158,7 @@ private fun History(store: Store, device: String, selectedCell: Int? = null, ins
             }
         }
     }
+    val load = resultState.visibleChartValue()
     val data = load.data
     val distribution = load.distribution?.takeIf {
         load.zone == zone && it.today == java.time.LocalDate.now(zone)

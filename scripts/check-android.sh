@@ -28,4 +28,5 @@ if [[ -n "$(git ls-files --others --exclude-standard -- app/schemas)" ]]; then
     echo 'Commit new Room schemas and the corresponding migration tests.' >&2
     exit 1
 fi
+python3 -B qa/install/test_present.py
 bash qa/host/render.sh

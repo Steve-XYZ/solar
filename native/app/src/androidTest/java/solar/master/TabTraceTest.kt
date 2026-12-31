@@ -10,6 +10,8 @@ import android.os.Handler
 import android.os.HandlerThread
 import android.os.Looper
 import android.os.SystemClock.uptimeMillis
+import android.os.SystemClock.elapsedRealtimeNanos
+import android.view.Choreographer
 import android.util.Log
 import android.view.FrameMetrics
 import android.view.MotionEvent
@@ -37,6 +39,29 @@ class TabTraceTest {
     private val main = Handler(Looper.getMainLooper())
     private val args = InstrumentationRegistry.getArguments()
     private val activation = args.getString("activation")
+    private val presentation = args.getString("presentation") == "true"
+    private var vsyncId = -1L
+    private var stopTracking: (() -> Unit)? = null
+
+    // Only the dedicated trace uses this callback. It observes vsync without
+    // invalidating the app or awaiting a display fence on the UI thread.
+    @androidx.annotation.RequiresApi(33)
+    private fun trackTokens() {
+        val choreographer = Choreographer.getInstance()
+        val callback = object : Choreographer.VsyncCallback {
+            override fun onVsync(data: Choreographer.FrameData) {
+                vsyncId = data.preferredFrameTimeline.vsyncId
+                choreographer.postVsyncCallback(this)
+            }
+        }
+        choreographer.postVsyncCallback(callback)
+        stopTracking = { choreographer.removeVsyncCallback(callback) }
+    }
+
+    private fun marker(label: String, dueNs: Long) {
+        if (presentation) Log.i(log, "PRESENT $label $vsyncId $dueNs")
+    }
+
     private val tracing = AtomicBoolean(false)
     private val log = "SolarTabs"
     private lateinit var activity: MainActivity
@@ -122,6 +147,7 @@ class TabTraceTest {
         val start = uptimeMillis()
         if (activation != null) Log.i(log,"TAP $phase ${order.last()} $start")
         val last = start + (order.size - 1) * 90
+        val dueNs = elapsedRealtimeNanos() + (last - start) * 1_000_000L
         main.post {
             val owner = if (reference == null) requireNotNull(decor.root()).semanticsOwner else null
             var acknowledged = 0L
@@ -135,6 +161,7 @@ class TabTraceTest {
                         .singleOrNull { it.config.getOrNull(SemanticsProperties.Selected) == true }
                         ?.let { labels.indexOf(it.config[SemanticsProperties.Text].first().text) }
                     if (selected != order.last()) return
+                    if (presentation) marker("$phase-$selected", dueNs)
                     Log.i(log,"SWITCH $phase $selected ${timestamp-last} $lag $acknowledged")
                     decor.post { decor.viewTreeObserver.removeOnDrawListener(this) }
                     done.countDown()
@@ -162,6 +189,7 @@ class TabTraceTest {
     @androidx.annotation.RequiresApi(29)
     private fun firstPlot(tab: Int) {
         val start = uptimeMillis()
+        val dueNs = elapsedRealtimeNanos()
         val complete = CountDownLatch(1)
         val name = if (tab == 1) "energy" else "cells"
         Log.i(log, "PHASE $name $start")
@@ -185,6 +213,7 @@ class TabTraceTest {
                     if (plot.size.height <= 0) return true
                     if (populated < 0) {
                         populated = uptimeMillis() - start
+                        if (presentation) marker("$name-layout", dueNs)
                         // The initial submitted frame may still be clipped by the viewport.
                         decor.viewTreeObserver.registerFrameCommitCallback {
                             Log.i(log, "SUBMITTED $name ${uptimeMillis() - start} query=${(activity.application as LabApplication).model.store.queryTime.value}")
@@ -202,6 +231,7 @@ class TabTraceTest {
                         }
                         return true
                     }
+                    if (presentation) marker("$name-visible", dueNs)
                     decor.viewTreeObserver.removeOnPreDrawListener(this)
                     decor.viewTreeObserver.registerFrameCommitCallback {
                         Log.i(log, "PLOT $name $populated ${uptimeMillis() - start} scroll=$scroll")
@@ -268,6 +298,7 @@ class TabTraceTest {
             ActivityScenario.launch<MainActivity>(intent).use { scenario ->
                 scenario.onActivity {
                     activity = it
+                    if (presentation && Build.VERSION.SDK_INT >= 33) trackTokens()
                     it.window.addOnFrameMetricsAvailableListener(listener, handler)
                 }
                 // Resolve targets once, outside the response clock. Wait for actual
@@ -360,6 +391,7 @@ class TabTraceTest {
                 scenario.onActivity { it.window.removeOnFrameMetricsAvailableListener(listener) }
             }
         } finally {
+            if (presentation) main.post { stopTracking?.invoke() }
             model.session.disconnect()
             worker.quitSafely()
         }

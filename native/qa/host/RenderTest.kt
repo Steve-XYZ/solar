@@ -1,6 +1,9 @@
 package solar.master
 
 import android.graphics.Bitmap
+import androidx.activity.compose.setContent
+import androidx.compose.runtime.SideEffect
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.test.*
@@ -176,6 +179,49 @@ class RenderTest {
         burst("Celdas", "Resumen", "Energía", "Sistema")
         Assert.assertEquals(0, app.radio.connections.get())
         Assert.assertEquals(20, runBlocking { model.store.recent(battery.id).first().size })
+    }
+
+    @Test fun chartResultOnSameFrameAsDepartureWaitsForVisibleTab() {
+        val selected = mutableStateOf(Page.ENERGY)
+        val result = mutableStateOf("loading")
+        val commits = mutableListOf<Pair<Boolean, String>>()
+        val snapshot = Snapshot(BleState(), null, 0)
+        compose.activityRule.scenario.onActivity { activity ->
+            activity.setContent {
+                PrimaryTabs(selected.value, snapshot) { page, _ ->
+                    androidx.compose.foundation.layout.Box {
+                        if (page == Page.ENERGY) {
+                            val visible = LocalTabVisible.current
+                            val displayed = result.visibleChartValue()
+                            SideEffect { commits.add(visible to displayed) }
+                            androidx.compose.material3.Text(displayed)
+                        } else androidx.compose.material3.Text("other")
+                    }
+                }
+            }
+        }
+        waitText("loading")
+        compose.runOnIdle {
+            result.value = "populated"
+            selected.value = Page.CELLS
+        }
+        waitText("other")
+        compose.runOnIdle {
+            Assert.assertEquals(false to "loading", commits.last())
+            Assert.assertFalse(commits.any { it.second == "populated" })
+            selected.value = Page.ENERGY
+        }
+        waitText("populated")
+        compose.runOnIdle {
+            result.value = "failed"
+            selected.value = Page.CELLS
+        }
+        waitText("other")
+        compose.runOnIdle {
+            Assert.assertEquals(false to "populated", commits.last())
+            selected.value = Page.ENERGY
+        }
+        waitText("failed")
     }
 
     @Test fun visitedTabsExposeOnlyActiveControlsAndRestoreScroll() {
