@@ -36,6 +36,7 @@ class TabTraceTest {
     private val labels = listOf("Resumen", "Energía", "Celdas", "Sistema")
     private val main = Handler(Looper.getMainLooper())
     private val args = InstrumentationRegistry.getArguments()
+    private val activation = args.getString("activation")
     private val tracing = AtomicBoolean(false)
     private val log = "SolarTabs"
     private lateinit var activity: MainActivity
@@ -119,6 +120,7 @@ class TabTraceTest {
     private fun switch(phase: String, order: List<Int>) {
         val done = CountDownLatch(1)
         val start = uptimeMillis()
+        if (activation != null) Log.i(log,"TAP $phase ${order.last()} $start")
         val last = start + (order.size - 1) * 90
         main.post {
             val owner = if (reference == null) requireNotNull(decor.root()).semanticsOwner else null
@@ -144,6 +146,7 @@ class TabTraceTest {
                 main.postAtTime({
                     lag = maxOf(lag, uptimeMillis() - due)
                     val point = centers.getValue(target)
+                    if (activation != null) Log.i(log, "DOWN $target ${uptimeMillis()}")
                     event(point.x, point.y)
                     acknowledged = uptimeMillis() - due
                     delivered++
@@ -230,6 +233,9 @@ class TabTraceTest {
             if (args.getString("sample") != "true" || tracing.get()) {
                 fun ms(id: Int) = frame.getMetric(id) / 1_000_000
                 val gpu = if (Build.VERSION.SDK_INT >= 31) ms(FrameMetrics.GPU_DURATION) else -1
+                if (activation != null) Log.i(log, "PHASES ${ms(FrameMetrics.INTENDED_VSYNC_TIMESTAMP)} " +
+                    "${ms(FrameMetrics.UNKNOWN_DELAY_DURATION)} ${ms(FrameMetrics.INPUT_HANDLING_DURATION)} " +
+                    "${ms(FrameMetrics.ANIMATION_DURATION)} ${ms(FrameMetrics.VSYNC_TIMESTAMP)}")
                 Log.i(log, "FRAME ${ms(FrameMetrics.INTENDED_VSYNC_TIMESTAMP)} ${ms(FrameMetrics.TOTAL_DURATION)} " +
                     "${ms(FrameMetrics.LAYOUT_MEASURE_DURATION)} ${ms(FrameMetrics.DRAW_DURATION)} " +
                     "${ms(FrameMetrics.SYNC_DURATION)} ${ms(FrameMetrics.COMMAND_ISSUE_DURATION)} " +
@@ -290,6 +296,26 @@ class TabTraceTest {
                     decor.invalidate()
                 }
                 check(ready.await(60, TimeUnit.SECONDS)) { "No saved dashboard" }
+                if (activation != null) {
+                    val order = if (activation == "direct") listOf(2,1,3,0) else listOf(1,2,3,0)
+                    for (phase in listOf("first", "repeat")) {
+                        Log.i(log, "PHASE $phase ${uptimeMillis()}")
+                        for (i in order) {
+                            val due = uptimeMillis() + 750L
+                            switch(phase,listOf(i))
+                            if (phase == "first" && activation == "ordinary") {
+                                // This control spaces user inputs by 750 ms, with no changes to application timing.
+                                val next = CountDownLatch(1)
+                                handler.postAtTime({ next.countDown() }, due)
+                                check(next.await(10, TimeUnit.SECONDS))
+                            }
+                        }
+                        Log.i(log, "PHASE setup ${uptimeMillis()}")
+                        drainFrames()
+                    }
+                    scenario.onActivity { it.window.removeOnFrameMetricsAvailableListener(listener) }
+                    return@use
+                }
                 if (args.getString("sample") == "true") handler.post(sampler)
                 if (args.getString("coldCharts") == "true" && Build.VERSION.SDK_INT >= 29) {
                     firstPlot(1)
