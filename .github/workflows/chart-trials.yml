@@ -1,0 +1,43 @@
+name: Matched activation and presentation
+on:
+  push:
+    branches: [perf/solar-first-chart]
+permissions:
+  contents: read
+jobs:
+  emulator:
+    strategy:
+      fail-fast: false
+      matrix:
+        harness: [activation, compare]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803
+        with:
+          persist-credentials: false
+          fetch-depth: 0
+      - name: Compare release variants on the same Android 15 emulator
+        shell: bash
+        run: |
+          set -euo pipefail
+          export JAVA_HOME="$JAVA_HOME_21_X64"
+          export PATH="$JAVA_HOME/bin:$ANDROID_HOME/emulator:$ANDROID_HOME/cmdline-tools/latest/bin:$ANDROID_HOME/platform-tools:$PATH"
+          sdkmanager "platforms;android-36" "build-tools;36.0.0" "system-images;android-35;default;x86_64" "emulator"
+          export ANDROID_AVD_HOME="$RUNNER_TEMP/avds"
+          mkdir -p "$ANDROID_AVD_HOME"
+          echo no | avdmanager create avd -n Tabs -p "$ANDROID_AVD_HOME/Tabs.avd" -k 'system-images;android-35;default;x86_64' -d pixel_5
+          test -s "$ANDROID_AVD_HOME/Tabs.avd/config.ini"
+          printf 'avd.ini.encoding=UTF-8\npath=%s\ntarget=android-35\n' "$ANDROID_AVD_HOME/Tabs.avd" > "$ANDROID_AVD_HOME/Tabs.ini"
+          emulator -list-avds
+          sudo setfacl -m "u:$USER:rw" /dev/kvm
+          emulator -avd Tabs -no-window -no-snapshot -no-audio -no-boot-anim -gpu swiftshader_indirect -accel on -cores 2 -memory 2048 -no-metrics > "$RUNNER_TEMP/avd.log" 2>&1 &
+          pid=$!
+          sleep 3
+          kill -0 "$pid" || { tail -80 "$RUNNER_TEMP/avd.log"; exit 1; }
+          timeout 180 adb wait-for-device || { tail -80 "$RUNNER_TEMP/avd.log"; exit 1; }
+          adb shell 'until [ "$(getprop sys.boot_completed)" = 1 ]; do sleep 1; done'
+          adb shell input keyevent 82
+          adb shell wm size
+          adb shell wm density
+          bash native/qa/install/${{ matrix.harness }}.sh ba47e5d9c5acc05107784bfd2ee6110b71659c0b

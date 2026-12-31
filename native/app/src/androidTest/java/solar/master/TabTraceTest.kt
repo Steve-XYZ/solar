@@ -27,7 +27,7 @@ import androidx.test.platform.app.InstrumentationRegistry
 import java.util.concurrent.CountDownLatch
 import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicBoolean
-import java.util.concurrent.atomic.AtomicLong
+import java.util.concurrent.atomic.AtomicReference
 import kotlinx.coroutines.*
 import kotlinx.coroutines.flow.first
 import org.junit.Assume.assumeTrue
@@ -254,12 +254,8 @@ class TabTraceTest {
         val model = (context.applicationContext as LabApplication).model
         val worker = HandlerThread("frame-events").apply { start() }
         val handler = Handler(worker.looper)
-        val fence = AtomicLong(Long.MAX_VALUE)
-        val drained = CountDownLatch(1)
+        val pending = AtomicReference<Pair<Long, CountDownLatch>?>(null)
         val listener = Window.OnFrameMetricsAvailableListener { _, frame, dropped ->
-            if (frame.getMetric(FrameMetrics.INTENDED_VSYNC_TIMESTAMP) / 1_000_000 >= fence.get()) {
-                drained.countDown()
-            }
             if (args.getString("sample") != "true" || tracing.get()) {
                 fun ms(id: Int) = frame.getMetric(id) / 1_000_000
                 val gpu = if (Build.VERSION.SDK_INT >= 31) ms(FrameMetrics.GPU_DURATION) else -1
@@ -270,15 +266,33 @@ class TabTraceTest {
                     "${ms(FrameMetrics.LAYOUT_MEASURE_DURATION)} ${ms(FrameMetrics.DRAW_DURATION)} " +
                     "${ms(FrameMetrics.SYNC_DURATION)} ${ms(FrameMetrics.COMMAND_ISSUE_DURATION)} " +
                     "${ms(FrameMetrics.SWAP_BUFFERS_DURATION)} $gpu $dropped")
-
+            }
+            pending.get()?.let { (cutoff, done) ->
+                if (frame.getMetric(FrameMetrics.INTENDED_VSYNC_TIMESTAMP) / 1_000_000 >= cutoff) {
+                    done.countDown()
+                }
             }
         }
         // OnDraw can precede the last metrics callback by multiple frames. Record a
         // later unmeasured frame before detaching so the last burst is counted too.
         fun drainFrames() {
-            fence.set(uptimeMillis())
-            main.post { decor.postOnAnimation { decor.postInvalidateOnAnimation() } }
-            check(drained.await(10, TimeUnit.SECONDS)) { "No trailing window metrics" }
+            // A single invalidation can merge with the preceding measured frame.
+            // Request unmeasured draws only until this drain's own fence is observed.
+            val request = uptimeMillis() to CountDownLatch(1)
+            pending.set(request)
+            val pulse = object : Runnable {
+                override fun run() {
+                    if (pending.get() !== request || request.second.count == 0L) return
+                    decor.invalidate()
+                    decor.postOnAnimation(this)
+                }
+            }
+            main.post(pulse)
+            try {
+                check(request.second.await(10, TimeUnit.SECONDS)) { "No trailing window metrics" }
+            } finally {
+                pending.compareAndSet(request, null)
+            }
         }
         val sampler = object : Runnable {
             override fun run() {
