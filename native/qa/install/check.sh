@@ -6,22 +6,27 @@ set -euo pipefail
 pkg=com.stevexyz.solarmaster
 if adb shell pm path "$pkg" | grep -q 'package:'; then exit 1; fi
 work=$(mktemp -d "$RUNNER_TEMP/solar.XXXXXXXX")
-git archive HEAD native | tar -x -C "$work"
-cd "$work/native"
-cp qa/install/UpgradeTest.kt app/src/androidTest/java/solar/master/
-# Use Android's standard test certificate only in this scratch checkout.
-# Exercise two consecutive version codes with identical app source and Room schema.
-cat >> app/build.gradle.kts <<'KOTLIN'
+# Exercise the shipped 4.0.0 source, including its import logic, before updating.
+# Only the isolated runner uses Android's test certificate for these release variants.
+base=ba47e5d9c5acc05107784bfd2ee6110b71659c0b
+for build in previous next; do
+    rev=HEAD
+    if [[ $build == previous ]]; then rev=$base; fi
+    mkdir "$work/$build"
+    git archive "$rev" native | tar -x -C "$work/$build"
+    cd "$work/$build/native"
+    cp qa/install/UpgradeTest.kt app/src/androidTest/java/solar/master/
+    cat >> app/build.gradle.kts <<'KOTLIN'
 
 android {
     testBuildType = "release"
     buildTypes.getByName("release").signingConfig = signingConfigs.getByName("debug")
-    if (providers.gradleProperty("prior").isPresent) {
-        defaultConfig.versionCode = requireNotNull(defaultConfig.versionCode) - 1
-    }
 }
 KOTLIN
-./gradlew -Pprior :app:assembleRelease :app:assembleReleaseAndroidTest
+    ./gradlew :app:assembleRelease :app:assembleReleaseAndroidTest
+    cd "$GITHUB_WORKSPACE"
+done
+cd "$work/previous/native"
 apk=app/build/outputs/apk/release/app-release.apk
 testapk=app/build/outputs/apk/androidTest/release/app-release-androidTest.apk
 adb install "$apk"
@@ -52,7 +57,7 @@ details | tee "$work/prior"
 launch 'Conecta tu batería'
 instrument UpgradeTest -e phase fresh
 launch 'Lectura guardada.*LAB-A'
-./gradlew :app:assembleRelease :app:assembleReleaseAndroidTest
+cd "$work/next/native"
 adb install -r "$apk"
 adb install -r -t "$testapk"
 details | tee "$work/current"
@@ -60,7 +65,8 @@ grep -Eq ' uid:[0-9]+' "$work/prior"
 grep -Eq ' firstInstallTime=[0-9]' "$work/prior"
 code=$(sed -n 's/^ *versionCode = \([0-9]*\)$/\1/p' app/build.gradle.kts)
 [[ $code =~ ^[0-9]+$ ]]
-grep -Fq " versionCode=$((code-1)) " "$work/prior"
+[[ $code -gt 9 ]]
+grep -Fq " versionCode=9 " "$work/prior"
 grep -Fq " versionCode=$code " "$work/current"
 diff <(grep -v versionCode "$work/prior") <(grep -v versionCode "$work/current")
 launch 'Lectura guardada.*LAB-A'
@@ -68,6 +74,10 @@ instrument UpgradeTest -e phase upgraded
 launch 'Lectura guardada.*LAB-A'
 instrument StoreTest
 instrument NavigationTest
+instrument HistoryRecoveryTest
+adb shell pm grant "$pkg" android.permission.POST_NOTIFICATIONS
+adb shell pm grant "$pkg" android.permission.BLUETOOTH_CONNECT
+instrument MonitorLifecycleTest
 for profile in normal narrow; do
     if [[ $profile == narrow ]]; then
         adb shell wm size 640x1280

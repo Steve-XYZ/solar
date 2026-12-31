@@ -12,8 +12,8 @@ android {
         applicationId = "com.stevexyz.solarmaster"
         minSdk = 26
         targetSdk = 36
-        versionCode = 9
-        versionName = "4.0.0"
+        versionCode = 10
+        versionName = "4.0.1"
         resValue("string", "app_name", "Solar Master 4")
         testInstrumentationRunner = "solar.master.SolarTestRunner"
     }

@@ -28,6 +28,9 @@ class ChartTest {
             25.5, 27.0, 210.0, 20.0, listOf(3.28) + List(7) { 3.3 },
             0.0, outWh, covered, 1L)
 
+    private fun hour(time: Long, outWh: Double = 100.0, covered: Long = 1_000L) =
+        HourlyEnergy(time, 0.0, outWh, covered)
+
     @Test fun missingCoverageIsDistinctFromZero() {
         assertNull(emptyList<HistoryPoint>().energy())
         assertNull(listOf(point(0, 0.0, 0)).energy())
@@ -47,8 +50,8 @@ class ChartTest {
 
     @Test fun comparisonsDoNotDoubleCountBoundaryHours() {
         val at = 100 * DAY
-        val hours = listOf(point(at - 15 * DAY), point(at - 14 * DAY, 200.0),
-            point(at - 7 * DAY, 300.0), point(at - HOUR, 50.0), point(at + HOUR))
+        val hours = listOf(hour(at - 15 * DAY), hour(at - 14 * DAY, 200.0),
+            hour(at - 7 * DAY, 300.0), hour(at - HOUR, 50.0), hour(at + HOUR))
         val data = ChartData(at, 24, emptyList(), hourly = hours)
         assertEquals(350.0 to 200.0, data.comparison(7))
         assertEquals(650.0 to null, data.comparison(30))
@@ -57,8 +60,8 @@ class ChartTest {
     @Test fun localMidnightSplitsUtcBucketsWithoutChangingSourceInstants() {
         val at = Instant.parse("2026-01-10T07:30:00Z").toEpochMilli()
         val localMidnight = Instant.parse("2026-01-10T06:00:00Z").toEpochMilli()
-        val hours = listOf(point(localMidnight - HOUR, 200.0), point(localMidnight, 10.0),
-            point(localMidnight + HOUR, 15.0))
+        val hours = listOf(hour(localMidnight - HOUR, 200.0), hour(localMidnight, 10.0),
+            hour(localMidnight + HOUR, 15.0))
         val data = ChartData(at, 24, emptyList(), hourly = hours)
         val local = data.distribution(ZoneId.of("America/Mexico_City"))
         assertEquals(LocalDate.of(2026, 1, 10), local.today)
@@ -69,9 +72,26 @@ class ChartTest {
         assertEquals(localMidnight, hours[1].t)
     }
 
+    @Test fun initialDayMatchesExpandedHistoryAcrossLocalMidnightAndDst() {
+        for ((name, time) in listOf("Europe/Madrid" to "2026-10-25T22:56:00Z",
+            "Europe/Madrid" to "2026-03-29T21:59:00Z", "Asia/Kathmandu" to "2026-01-10T18:17:00Z",
+            "America/Mexico_City" to "2026-01-10T06:00:00Z")) {
+            val at = Instant.parse(time).toEpochMilli()
+            val zone = ZoneId.of(name)
+            val all = List(48) { hour((at / HOUR - it) * HOUR) }
+            fun totals(detailed: Boolean): EnergyPair? {
+                val cutoff = summaryStart(at, zone, detailed)
+                val result = ChartData(at, 24, emptyList(), hourly = all.filter { it.t >= cutoff }).distribution(zone)
+                return result.daily[result.today]
+            }
+            assertEquals(at - 91 * DAY, summaryStart(at, zone, true))
+            assertEquals(totals(true), totals(false))
+        }
+    }
+
     @Test fun duplicateDstHourIsCountedTwiceAndNoDataRemainsUnknown() {
         val at = Instant.parse("2026-10-25T02:00:00Z").toEpochMilli()
-        val hours = listOf(point(at - 2 * HOUR), point(at - HOUR), point(at, 0.0, 0))
+        val hours = listOf(hour(at - 2 * HOUR), hour(at - HOUR), hour(at, 0.0, 0))
         val d = ChartData(at, 24, emptyList(), hourly = hours).distribution(ZoneId.of("Europe/Madrid"))
         assertEquals(2, d.peakHour)
         assertEquals(200.0, d.byHour[2]!!, 0.0)
@@ -79,11 +99,17 @@ class ChartTest {
     }
 
     @Test fun twelveLocalWeeksIncludeToday() {
-        val hours = listOf(point(0L), point(DAY, 0.0))
+        val hours = listOf(hour(0L), hour(DAY, 0.0))
         val d = ChartData(84 * DAY, 24, emptyList(), hourly = hours).distribution(ZoneId.of("UTC"))
         assertEquals(1, d.daily.size)
         assertNull(d.peakHour)
         assertEquals(0.0, d.byHour[0]!!, 0.0)
+    }
+
+    @Test fun chartComparisonKeepsZeroAndMissingIntervalsDistinct() {
+        val at = 100 * DAY
+        val hours = listOf(hour(at - 8 * DAY, 0.0, 0), hour(at - HOUR, 0.0, 500))
+        assertEquals(0.0 to null, ChartData(at, 24, emptyList(), hourly = hours).comparison(7))
     }
 
     @Test fun deviationRequiresFiveLowAndStrictlyMoreThanQuarter() {

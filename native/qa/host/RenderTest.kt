@@ -1,6 +1,9 @@
 package solar.master
 
 import android.graphics.Bitmap
+import androidx.activity.compose.setContent
+import androidx.compose.runtime.SideEffect
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.test.*
@@ -178,11 +181,55 @@ class RenderTest {
         Assert.assertEquals(20, runBlocking { model.store.recent(battery.id).first().size })
     }
 
+    @Test fun chartResultOnSameFrameAsDepartureWaitsForVisibleTab() {
+        val selected = mutableStateOf(Page.ENERGY)
+        val result = mutableStateOf("loading")
+        val commits = mutableListOf<Pair<Boolean, String>>()
+        val snapshot = Snapshot(BleState(), null, 0)
+        compose.activityRule.scenario.onActivity { activity ->
+            activity.setContent {
+                PrimaryTabs(selected.value, snapshot) { page, _ ->
+                    androidx.compose.foundation.layout.Box {
+                        if (page == Page.ENERGY) {
+                            val visible = LocalTabVisible.current
+                            val displayed = result.visibleChartValue()
+                            SideEffect { commits.add(visible to displayed) }
+                            androidx.compose.material3.Text(displayed)
+                        } else androidx.compose.material3.Text("other")
+                    }
+                }
+            }
+        }
+        waitText("loading")
+        compose.runOnIdle {
+            result.value = "populated"
+            selected.value = Page.CELLS
+        }
+        waitText("other")
+        compose.runOnIdle {
+            Assert.assertEquals(false to "loading", commits.last())
+            Assert.assertFalse(commits.any { it.second == "populated" })
+            selected.value = Page.ENERGY
+        }
+        waitText("populated")
+        compose.runOnIdle {
+            result.value = "failed"
+            selected.value = Page.CELLS
+        }
+        waitText("other")
+        compose.runOnIdle {
+            Assert.assertEquals(false to "populated", commits.last())
+            selected.value = Page.ENERGY
+        }
+        waitText("failed")
+    }
+
     @Test fun visitedTabsExposeOnlyActiveControlsAndRestoreScroll() {
         launch()
         switch("Energía")
         waitText("Potencia media")
         click("Comparar periodos")
+        waitText("Ciclos equivalentes")
         val cycles = compose.onNodeWithText("Ciclos equivalentes", substring = true)
         cycles.performScrollTo().assertIsDisplayed()
         switch("Celdas")
@@ -370,9 +417,11 @@ class RenderTest {
         click("Energía")
         waitText("Potencia media")
         compose.onNodeWithContentDescription("Acercar").performScrollTo().performClick()
-        compose.onNodeWithText("Más adelante").performScrollTo()
+        compose.onNodeWithText("Más adelante").performScrollTo().assertIsNotEnabled()
         shot("33-zoom")
         click("Comparar periodos")
+        waitText("Ciclos equivalentes")
+        compose.onNodeWithText("Más adelante").assertIsNotEnabled()
         compose.onNodeWithText("Ciclos equivalentes", substring = true).performScrollTo()
         shot("34-comparison")
         click("Descarga por hora y día")
@@ -479,9 +528,16 @@ class RenderTest {
         model.session.scan()
         waitText("Falta un permiso")
         compose.onNodeWithContentDescription("Volver").performClick()
-        click("Sistema")
+        switch("Sistema")
         click("Datos locales")
-        waitText("Historial por equipo")
+        waitText("Historial del teléfono")
+        Assert.assertEquals(BlePhase.DENIED, model.session.state.value.phase)
+        try {
+            waitText("Historial por equipo")
+        } catch (e: ComposeTimeoutException) {
+            throw AssertionError("Selector missing after denial: ${model.session.state.value.phase}, " +
+                "${model.message.value}\n${compose.onRoot().printToString()}", e)
+        }
         Assert.assertEquals(BlePhase.DENIED, model.session.state.value.phase)
         shot("43-history-after-denial")
         click("LAB-A")

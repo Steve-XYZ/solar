@@ -2,7 +2,7 @@
 
 This is the primary Android development project. It builds a native Kotlin app for observing a MUST LP16-24300 over Bluetooth LE. Open this directory in Android Studio and select JDK 21 for Gradle. The existing .NET solution, MAUI application, Android ID, signing path and release scripts remain independent.
 
-**Installation** uses `com.stevexyz.solarmaster`, version `4.0.0` (9), Android 8.0 or later. The launcher reads **Solar Master 4**. This fresh installation has separate storage, preferences and Bluetooth permissions. Leave the existing apps in place. The development build uses `com.stevexyz.solarmaster.debug`. Read [RELEASE.md](RELEASE.md) for the signing process and update requirements.
+**Installation** uses `com.stevexyz.solarmaster`, version `4.0.1` (10), Android 8.0 or later. The launcher reads **Solar Master 4**. This fresh installation has separate storage, preferences and Bluetooth permissions. Leave the existing apps in place. The development build uses `com.stevexyz.solarmaster.debug`. Read [RELEASE.md](RELEASE.md) for the signing process and update requirements.
 
 **Migration** is optional. Read [STORAGE.md](STORAGE.md) before importing. Use a copy exported from Solar 3, preserve the original and check the imported equipment, time and totals. Disconnect before making or importing a complete backup. The two installations do not synchronize.
 

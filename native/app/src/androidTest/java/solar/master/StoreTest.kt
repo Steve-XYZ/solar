@@ -113,6 +113,42 @@ class StoreTest {
         assertEquals("Prueba sintética", s.diagnostics().single().message)
     }
 
+    @Test fun energySummariesMatchTheFullChartAcrossDevicesAndUtcCutoffs() = runBlocking {
+        val s = store()
+        s.restore(legacy311().inputStream())
+        val old = Instant.parse("2025-09-01T10:00:00Z").toEpochMilli()
+        val recent = Instant.parse("2026-12-26T22:00:00Z").toEpochMilli()
+        for (id in listOf("LAB-A", "LAB-B")) {
+            for (at in listOf(old - 1, old + HOUR, recent - 1, recent + HOUR)) {
+                val from = at - 91 * DAY
+                val reference = s.hours(id, from).filter { it.t <= at }
+                    .map { HourlyEnergy(it.t, it.inWh, it.outWh, it.covered) }
+                assertEquals(reference, s.hourlyEnergy(id, from, at))
+                assertEquals(s.range(id, 0, at).energy(), s.lifetimeEnergy(id, at))
+            }
+        }
+        assertEquals(EnergyPair(6.25, 4.25), s.lifetimeEnergy("LAB-A", recent + HOUR))
+        assertEquals(EnergyPair(4.0, 6.0), s.lifetimeEnergy("LAB-B", recent + HOUR))
+        val recentHour = s.hourlyEnergy("LAB-B", recent, recent + HOUR).single()
+        assertEquals(HourlyEnergy(recent, 3.0, 4.0, 15_000L), recentHour)
+        assertTrue(s.hourlyEnergy("LAB-B", recent + 1, recent + HOUR).isEmpty())
+    }
+
+    @Test fun energySummariesDistinguishMissingNoCoverageAndMeasuredZero() = runBlocking {
+        val s = store()
+        val t = now / HOUR * HOUR - HOUR
+        assertNull(s.lifetimeEnergy("LAB", now))
+        assertTrue(s.hourlyEnergy("LAB", t, now).isEmpty())
+        s.begin("LAB", at = t)
+        assertTrue(s.save(sample(watts = 0.0).copy(time = t, cellsTime = t)))
+        assertNull(s.lifetimeEnergy("LAB", now))
+        assertEquals(0L, s.hourlyEnergy("LAB", t, now).single().covered)
+        assertTrue(s.save(sample(watts = 0.0).copy(time = t + 2000, cellsTime = t + 2000)))
+        assertEquals(EnergyPair(0.0, 0.0), s.lifetimeEnergy("LAB", now))
+        assertEquals(HourlyEnergy(t, 0.0, 0.0, 2000L), s.hourlyEnergy("LAB", t, now).single())
+        assertEquals(s.range("LAB", 0, now).energy(), s.lifetimeEnergy("LAB", now))
+    }
+
     @Test fun solar311BackupThroughDocumentSurvivesRestartAndRepeatWithoutReconnect() = runBlocking {
         assertEquals(BuildConfig.APPLICATION_ID, context.packageName)
         val name = "history-" + UUID.randomUUID()

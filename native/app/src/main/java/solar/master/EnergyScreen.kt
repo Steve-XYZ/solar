@@ -1,6 +1,7 @@
 package solar.master
 
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.progressSemantics
 import androidx.compose.foundation.layout.*
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.KeyboardArrowDown
@@ -77,54 +78,87 @@ private data class Load(
     val zone: ZoneId? = null,
     val retry: Int = 0,
     val failed: Boolean = false,
+    val detailed: Boolean = false,
 )
+
+// A result may arrive in the same frame as a tab change, before the outgoing
+// lifecycle is stopped. Keep its last committed content while hidden. On return
+// read the producer directly, including a result delivered during that frame.
+@Composable
+internal fun <T> State<T>.visibleChartValue(): T {
+    var displayed by remember(this) { mutableStateOf(value) }
+    if (!LocalTabVisible.current) return displayed
+    val current = value
+    SideEffect { displayed = current }
+    return current
+}
 
 @Composable
 private fun History(store: Store, device: String, selectedCell: Int? = null, inspection: Int = 0) = key(device) {
     var range by rememberSaveable { mutableIntStateOf(24) }
     var retries by remember { mutableIntStateOf(0) }
+    // Keep the first visit bounded to the plot and today's cards. Once a detail
+    // is requested, refresh all sections together on the same chart deadline.
+    var detailsRequested by rememberSaveable { mutableStateOf(false) }
+    val detailed = detailsRequested
     val owner = LocalLifecycleOwner.current
     val energy = selectedCell == null
     val zone = ZoneId.systemDefault()
-    val load by produceState(Load(), range, retries, owner, zone) {
+    val resultState = produceState(Load(), range, retries, owner, zone, detailed) {
         owner.lifecycle.repeatOnLifecycle(Lifecycle.State.STARTED) {
             while (currentCoroutineContext().isActive) {
+                var untilRefresh = 30_000L
                 try {
                     val requested = range
                     val now = System.currentTimeMillis()
                     // A tab returning inside the normal chart refresh interval can
                     // reuse its current period. Do not reset the deadline on each tap.
                     val last = value
-                    val prior = last.data
-                    if (prior != null && prior.hours == requested && last.zone == zone &&
-                        !last.failed && last.retry == retries && now - prior.at in 0L until 30_000L &&
-                        (!energy || last.distribution?.today == java.time.LocalDate.now(zone))) {
+                    val prior = last.data?.takeIf {
+                        it.hours == requested && last.zone == zone && !last.failed && last.retry == retries &&
+                            now - it.at in 0L until 30_000L &&
+                            (!energy || last.distribution?.today == java.time.LocalDate.now(zone))
+                    }
+                    if (prior != null && last.detailed == detailed) {
                         delay(30_000L - (now - prior.at))
                         continue
                     }
+                    // Opening a detail must not move the right edge of a zoomed plot,
+                    // query its points again or restart the refresh interval.
+                    val at = prior?.at ?: now
                     if (last.failed) value = last.copy(failed = false)
-                    val result = withContext(Dispatchers.IO) {
-                        val points = store.range(device, requested, now)
-                        if (energy) ChartData(
-                            now, requested, points,
-                            store.hours(device, now - 91 * DAY),
-                            store.flows(device, if (requested == 0) 0L else now - requested * HOUR),
-                            if (requested == 0) points else store.range(device, 0, now),
-                        ) else ChartData(now, requested, points)
+                    val attempt = retries
+                    // Room and Store dispatch their queries to IO. Prepare all view data
+                    // off the UI thread before handing back one complete result.
+                    value = withContext(Dispatchers.Default) {
+                        val points = prior?.points ?: store.range(device, requested, at)
+                        val result = if (energy) ChartData(
+                            at, requested, points,
+                            store.hourlyEnergy(device, summaryStart(at, zone, detailed), at),
+                            if (detailed) store.flows(device, if (requested == 0) 0L else at - requested * HOUR)
+                            else emptyList(),
+                            when {
+                                !detailed -> null
+                                requested == 0 -> points.energy()
+                                else -> store.lifetimeEnergy(device, at)
+                            },
+                        ) else ChartData(at, requested, points)
+                        val totals = if (energy) result.distribution(zone) else null
+                        Load(result, totals, zone, attempt, detailed = detailed)
                     }
-                    val totals = if (energy) withContext(Dispatchers.Default) {
-                        result.distribution(zone)
-                    } else null
-                    value = Load(result, totals, zone, retries)
+                    if (prior != null) {
+                        untilRefresh = (30_000L - (System.currentTimeMillis() - at)).coerceIn(0L, 30_000L)
+                    }
                 } catch (e: CancellationException) {
                     throw e
                 } catch (_: Exception) {
                     value = value.copy(failed = true)
                 }
-                delay(30_000)
+                delay(untilRefresh)
             }
         }
     }
+    val load = resultState.visibleChartValue()
     val data = load.data
     val distribution = load.distribution?.takeIf {
         load.zone == zone && it.today == java.time.LocalDate.now(zone)
@@ -139,9 +173,8 @@ private fun History(store: Store, device: String, selectedCell: Int? = null, ins
                 OutlinedButton(onClick = { retries++ }) { Text("Reintentar consulta") }
             }
             data?.hours != range -> {
-                if (LocalTabVisible.current) LinearProgressIndicator(Modifier.fillMaxWidth())
                 val previous = data?.let { " Se muestra el periodo ${periods[it.hours]}." }.orEmpty()
-                ChartNote("Consultando historial…$previous")
+                ChartNote("Consultando historial…$previous", Modifier.progressSemantics().semantics { liveRegion = LiveRegionMode.Polite })
             }
         }
         if (data != null) {
@@ -150,9 +183,18 @@ private fun History(store: Store, device: String, selectedCell: Int? = null, ins
     }
     if (data != null) {
         if (distribution != null) {
-            Detail("Comparar periodos") { Comparisons(data) }
-            Detail("Descarga por hora y día") { HourAndDay(distribution) }
-            Detail("Sesiones de carga y descarga") { Sessions(data.sessions) }
+            @Composable fun EnergyDetail(title: String, body: @Composable () -> Unit) {
+                Detail(title, onExpand = { detailsRequested = true }) {
+                    when {
+                        load.detailed -> body()
+                        load.failed -> TextButton({ retries++ }) { Text("Reintentar detalle") }
+                        else -> ChartNote("Consultando historial…", Modifier.progressSemantics().semantics { liveRegion = LiveRegionMode.Polite })
+                    }
+                }
+            }
+            EnergyDetail("Comparar periodos") { Comparisons(data) }
+            EnergyDetail("Descarga por hora y día") { HourAndDay(distribution) }
+            EnergyDetail("Sesiones de carga y descarga") { Sessions(data.sessions) }
         } else if (!energy) {
             Detail("Desviación frente a la media") { CellMatrix(data) }
         }
@@ -160,10 +202,13 @@ private fun History(store: Store, device: String, selectedCell: Int? = null, ins
 }
 
 @Composable
-private fun Detail(title: String, content: @Composable ColumnScope.() -> Unit) {
+private fun Detail(title: String, onExpand: () -> Unit = {}, content: @Composable ColumnScope.() -> Unit) {
     var open by rememberSaveable { mutableStateOf(false) }
     Row(Modifier.fillMaxWidth().semantics { stateDescription = if (open) "Expandido" else "Contraído" }
-        .clickable(role = Role.Button, onClickLabel = if (open) "Contraer" else "Expandir") { open = !open }
+        .clickable(role = Role.Button, onClickLabel = if (open) "Contraer" else "Expandir") {
+            open = !open
+            if (open) onExpand()
+        }
         .heightIn(min = 48.dp), verticalAlignment = Alignment.CenterVertically) {
         Text(title, Modifier.weight(1f), fontWeight = FontWeight.SemiBold)
         Icon(Icons.Default.KeyboardArrowDown, null, Modifier.rotate(if (open) 180f else 0f))
@@ -214,7 +259,7 @@ internal fun ChartLine(name: String, value: String) {
 @Composable
 private fun Comparisons(data: ChartData) {
     val selected = data.points.energy()
-    val total = data.lifetime.energy()
+    val total = data.lifetime
     fun pair(value: EnergyPair?) = value?.let { kWhText(it.inWh) + " / " + kWhText(it.outWh) } ?: "—"
     ChartLine("Entrada / salida · ${periods[data.hours]}", pair(selected))
     ChartLine("Media neta / pico de salida", fmt(data.mean, 0, " W") + " / " + fmt(data.peakOut, 0, " W"))
