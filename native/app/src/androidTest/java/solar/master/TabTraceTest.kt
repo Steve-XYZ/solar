@@ -25,6 +25,7 @@ import androidx.test.platform.app.InstrumentationRegistry
 import java.util.concurrent.CountDownLatch
 import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicBoolean
+import java.util.concurrent.atomic.AtomicLong
 import kotlinx.coroutines.*
 import kotlinx.coroutines.flow.first
 import org.junit.Assume.assumeTrue
@@ -153,13 +154,73 @@ class TabTraceTest {
         check(done.await(60, TimeUnit.SECONDS)) { "No frame for $phase $order" }
     }
 
+    // Measure a populated plot, not just a change in tab selection. A scroll action
+    // is needed for charts below the fold. Report it separately from data layout.
+    @androidx.annotation.RequiresApi(29)
+    private fun firstPlot(tab: Int) {
+        val start = uptimeMillis()
+        val complete = CountDownLatch(1)
+        val name = if (tab == 1) "energy" else "cells"
+        Log.i(log, "PHASE $name $start")
+        main.post {
+            val owner = requireNotNull(decor.root()).semanticsOwner
+            var populated = -1L
+            var scroll = false
+            val listener = object : ViewTreeObserver.OnPreDrawListener {
+                override fun onPreDraw(): Boolean {
+                    val root = owner.rootSemanticsNode
+                    if (root.tabs().none {
+                        it.config.getOrNull(SemanticsProperties.Selected) == true &&
+                            it.config.getOrNull(SemanticsProperties.Text)?.firstOrNull()?.text == labels[tab]
+                    }) return true
+                    fun SemanticsNode.plot(): SemanticsNode? {
+                        if (config.getOrNull(SemanticsProperties.ContentDescription)
+                                ?.any { it.startsWith("Historial en hora local") } == true) return this
+                        return children.firstNotNullOfOrNull { it.plot() }
+                    }
+                    val plot = root.plot() ?: return true
+                    if (plot.size.height <= 0) return true
+                    if (populated < 0) populated = uptimeMillis() - start
+                    if (plot.boundsInWindow.height < plot.size.height - 1f) {
+                        if (!scroll) {
+                            val viewport = generateSequence(plot.parent) { it.parent }.first {
+                                it.config.contains(SemanticsProperties.VerticalScrollAxisRange)
+                            }
+                            val action = requireNotNull(viewport.config[SemanticsActions.ScrollBy].action)
+                            val distance = plot.positionInWindow.y - viewport.positionInWindow.y
+                            scroll = true
+                            decor.post { check(action(0f, distance)) }
+                        }
+                        return true
+                    }
+                    decor.viewTreeObserver.removeOnPreDrawListener(this)
+                    decor.viewTreeObserver.registerFrameCommitCallback {
+                        Log.i(log, "PLOT $name $populated ${uptimeMillis() - start} scroll=$scroll")
+                        complete.countDown()
+                    }
+                    return true
+                }
+            }
+            decor.viewTreeObserver.addOnPreDrawListener(listener)
+            val point = centers.getValue(tab)
+            event(point.x, point.y)
+            decor.postInvalidateOnAnimation()
+        }
+        check(complete.await(30, TimeUnit.SECONDS)) { "No committed $name plot" }
+    }
+
     @Test fun measure() {
         assumeTrue(args.getString("tabTrace") == "true")
         val context = InstrumentationRegistry.getInstrumentation().targetContext
         val model = (context.applicationContext as LabApplication).model
         val worker = HandlerThread("frame-events").apply { start() }
         val handler = Handler(worker.looper)
+        val fence = AtomicLong(Long.MAX_VALUE)
+        val drained = CountDownLatch(1)
         val listener = Window.OnFrameMetricsAvailableListener { _, frame, dropped ->
+            if (frame.getMetric(FrameMetrics.INTENDED_VSYNC_TIMESTAMP) / 1_000_000 >= fence.get()) {
+                drained.countDown()
+            }
             if (args.getString("sample") != "true" || tracing.get()) {
                 fun ms(id: Int) = frame.getMetric(id) / 1_000_000
                 val gpu = if (Build.VERSION.SDK_INT >= 31) ms(FrameMetrics.GPU_DURATION) else -1
@@ -169,6 +230,13 @@ class TabTraceTest {
                     "${ms(FrameMetrics.SWAP_BUFFERS_DURATION)} $gpu $dropped")
 
             }
+        }
+        // OnDraw can precede the last metrics callback by multiple frames. Record a
+        // later unmeasured frame before detaching so the last burst is counted too.
+        fun drainFrames() {
+            fence.set(uptimeMillis())
+            main.post { decor.postOnAnimation { decor.postInvalidateOnAnimation() } }
+            check(drained.await(10, TimeUnit.SECONDS)) { "No trailing window metrics" }
         }
         val sampler = object : Runnable {
             override fun run() {
@@ -217,6 +285,14 @@ class TabTraceTest {
                 }
                 check(ready.await(60, TimeUnit.SECONDS)) { "No saved dashboard" }
                 if (args.getString("sample") == "true") handler.post(sampler)
+                if (args.getString("coldCharts") == "true" && Build.VERSION.SDK_INT >= 29) {
+                    firstPlot(1)
+                    firstPlot(2)
+                    Log.i(log,"PHASE setup ${uptimeMillis()}")
+                    drainFrames()
+                    scenario.onActivity { it.window.removeOnFrameMetricsAvailableListener(listener) }
+                    return@use
+                }
                 Log.i(log,"PHASE warm ${uptimeMillis()}")
                 for (i in listOf(1,2,3,0)) switch("warm",listOf(i))
                 val modes = if (args.getString("reference") == "true") listOf("saved", "live", "native")
@@ -248,6 +324,7 @@ class TabTraceTest {
                     Log.i(log,"STOP $mode $latest")
                     if (mode == "live") check(first != null && latest != null && latest > first)
                 }
+                drainFrames()
                 scenario.onActivity { it.window.removeOnFrameMetricsAvailableListener(listener) }
             }
         } finally {

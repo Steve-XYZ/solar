@@ -13,7 +13,7 @@ frames = collections.defaultdict(list)
 for log in args.logs:
     text = log.read()
     phases = [(int(t), name) for name, t in re.findall(r"PHASE (\w+) (\d+)", text)]
-    if len([p for t, p in phases if p == "warm"]) != 1:
+    if len([p for t, p in phases if p in ("warm", "energy")]) != 1:
         parser.error(f"{log.name} needs one complete timing pass")
     for name, target, draw, queue, ack in re.findall(
             r"SWITCH ([\w-]+) (\d+) (\d+) (\d+) (\d+)", text):
