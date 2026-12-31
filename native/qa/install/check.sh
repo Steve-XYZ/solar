@@ -74,6 +74,7 @@ instrument UpgradeTest -e phase upgraded
 launch 'Lectura guardada.*LAB-A'
 instrument StoreTest
 instrument NavigationTest
+instrument HistoryRecoveryTest
 adb shell pm grant "$pkg" android.permission.POST_NOTIFICATIONS
 adb shell pm grant "$pkg" android.permission.BLUETOOTH_CONNECT
 instrument MonitorLifecycleTest
