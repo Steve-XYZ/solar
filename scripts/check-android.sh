@@ -19,11 +19,7 @@ for variant in debug release; do
     grep -Fq "package: name='$identity' " <<< "$manifest"
     grep -Fq "launchable-activity: name='solar.master.MainActivity'" <<< "$manifest"
     if [[ "$variant" == release ]]; then
-        if grep -q '^application-debuggable' <<< "$manifest" || "$tools/apksigner" verify "$apk" 2>/dev/null; then
-            echo 'CI expects a non-debuggable, unsigned release.' >&2
-            exit 1
-        fi
-        "$tools/zipalign" -c -P 16 4 "$apk"
+        ../scripts/verify-native-release.sh --check-unsigned "$apk"
     fi
     head -n 1 <<< "$manifest"
 done
