@@ -19,7 +19,7 @@ The Linux CI job runs `scripts/check-android.sh`, including the GNU-based host r
 
 ## Mac handoff for 4.0.1 (10)
 
-Use a fresh `/bin/bash` session on the owner's Mac with JDK 21, Android SDK platform 36 and Build Tools 36.0.0, Git and Python 3. Run both blocks in that session, beginning in the Solar repository root. Use the full 40-character reviewed **merge commit** from the release handoff as `SOLAR_NATIVE_REV`. If available, set `SOLAR_NATIVE_PREVIOUS_APK` to the absolute path of the original signed 4.0.0 file for an additional check.
+Use a fresh `/bin/bash` session on the owner's Mac with JDK 21, Android SDK Platform Tools, platform 36 and Build Tools 36.0.0, Git and Python 3. Run both blocks in that session, beginning in the Solar repository root. Use the full 40-character reviewed **merge commit** from the release handoff as `SOLAR_NATIVE_REV`. If available, set `SOLAR_NATIVE_PREVIOUS_APK` to the absolute path of the original signed 4.0.0 file for an additional check.
 
 ### Build and check the unsigned APK
 
@@ -28,6 +28,7 @@ set -euo pipefail
 umask 077
 export JAVA_HOME="$(/usr/libexec/java_home -v 21)"
 export ANDROID_HOME="${ANDROID_HOME:-$HOME/Library/Android/sdk}"
+export PATH="$JAVA_HOME/bin:$ANDROID_HOME/platform-tools:$PATH"
 rev=${SOLAR_NATIVE_REV:?Missing reviewed merge commit}
 [[ $rev =~ ^[0-9a-f]{40}$ ]]
 git fetch origin master
@@ -72,6 +73,6 @@ Require a successful verifier exit. It checks the certificate, package, launcher
 
 ### Check the real upgrade
 
-On a disposable emulator with no real radios or data, install the original owner-signed 4.0.0, import a synthetic SQLite copy and change a preference. Record its installation time and UID. Install the verified 4.0.1 APK with `adb install -r` against that same emulator. Launch `com.stevexyz.solarmaster/solar.master.MainActivity` from the launcher. Confirm code 10, unchanged UID and first installation time, settings and per-device history after restart. Do not claim upgrade validation if the original installer is unavailable. Test a fresh installation on a separate disposable emulator.
+On a disposable emulator with no real radios or data, install the original owner-signed 4.0.0, import a synthetic SQLite copy and change a preference. Record its installation time and UID. Install the verified 4.0.1 APK with `adb -s "$EMULATOR_SERIAL" install -r "$signed"` after setting `EMULATOR_SERIAL` to that same disposable emulator’s serial. Launch `com.stevexyz.solarmaster/solar.master.MainActivity` from the launcher. Confirm code 10, unchanged UID and first installation time, settings and per-device history after restart. Do not claim upgrade validation if the original installer is unavailable. Test a fresh installation on a separate disposable emulator.
 
 Complete the [Galaxy S22 and MUST checks](../docs/hardware-validation.md) separately. Keep distribution private. No workflow deploys a release.

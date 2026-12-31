@@ -72,6 +72,23 @@ class ChartTest {
         assertEquals(localMidnight, hours[1].t)
     }
 
+    @Test fun initialDayMatchesExpandedHistoryAcrossLocalMidnightAndDst() {
+        for ((name, time) in listOf("Europe/Madrid" to "2026-10-25T22:56:00Z",
+            "Europe/Madrid" to "2026-03-29T21:59:00Z", "Asia/Kathmandu" to "2026-01-10T18:17:00Z",
+            "America/Mexico_City" to "2026-01-10T06:00:00Z")) {
+            val at = Instant.parse(time).toEpochMilli()
+            val zone = ZoneId.of(name)
+            val all = List(48) { hour((at / HOUR - it) * HOUR) }
+            fun totals(detailed: Boolean): EnergyPair? {
+                val cutoff = summaryStart(at, zone, detailed)
+                val result = ChartData(at, 24, emptyList(), hourly = all.filter { it.t >= cutoff }).distribution(zone)
+                return result.daily[result.today]
+            }
+            assertEquals(at - 91 * DAY, summaryStart(at, zone, true))
+            assertEquals(totals(true), totals(false))
+        }
+    }
+
     @Test fun duplicateDstHourIsCountedTwiceAndNoDataRemainsUnknown() {
         val at = Instant.parse("2026-10-25T02:00:00Z").toEpochMilli()
         val hours = listOf(hour(at - 2 * HOUR), hour(at - HOUR), hour(at, 0.0, 0))

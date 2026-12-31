@@ -9,6 +9,10 @@ import kotlin.math.roundToLong
 internal val periods = linkedMapOf(1 to "1 h", 6 to "6 h", 24 to "24 h", 168 to "7 d",
     720 to "30 d", 2160 to "90 d", 0 to "Todo")
 
+internal fun summaryStart(at: Long, zone: ZoneId, detailed: Boolean): Long =
+    if (detailed) at - 91 * DAY
+    else Instant.ofEpochMilli(at).atZone(zone).toLocalDate().atStartOfDay(zone).toInstant().toEpochMilli()
+
 internal data class HourlyEnergy(val t: Long, val inWh: Double, val outWh: Double, val covered: Long)
 
 internal data class ChartData(

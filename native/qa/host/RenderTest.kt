@@ -183,6 +183,7 @@ class RenderTest {
         switch("Energía")
         waitText("Potencia media")
         click("Comparar periodos")
+        waitText("Ciclos equivalentes")
         val cycles = compose.onNodeWithText("Ciclos equivalentes", substring = true)
         cycles.performScrollTo().assertIsDisplayed()
         switch("Celdas")
@@ -373,6 +374,7 @@ class RenderTest {
         compose.onNodeWithText("Más adelante").performScrollTo()
         shot("33-zoom")
         click("Comparar periodos")
+        waitText("Ciclos equivalentes")
         compose.onNodeWithText("Ciclos equivalentes", substring = true).performScrollTo()
         shot("34-comparison")
         click("Descarga por hora y día")
@@ -479,9 +481,16 @@ class RenderTest {
         model.session.scan()
         waitText("Falta un permiso")
         compose.onNodeWithContentDescription("Volver").performClick()
-        click("Sistema")
+        switch("Sistema")
         click("Datos locales")
-        waitText("Historial por equipo")
+        waitText("Historial del teléfono")
+        Assert.assertEquals(BlePhase.DENIED, model.session.state.value.phase)
+        try {
+            waitText("Historial por equipo")
+        } catch (e: ComposeTimeoutException) {
+            throw AssertionError("Selector missing after denial: ${model.session.state.value.phase}, " +
+                "${model.message.value}\n${compose.onRoot().printToString()}", e)
+        }
         Assert.assertEquals(BlePhase.DENIED, model.session.state.value.phase)
         shot("43-history-after-denial")
         click("LAB-A")

@@ -49,11 +49,12 @@ for profile in standard narrow; do
                 adb shell am instrument -w -e tabTrace true -e coldCharts "$cold" -e class solar.master.TabTraceTest \
                     "$pkg.test/solar.master.SolarTestRunner" | tee "$work/result"
                 adb logcat -d -s SolarTabs:I ActivityManager:E > "$work/frames"
-                grep -E 'PLOT |START |STOP |ANR in' "$work/frames" || true
+                grep -E 'PLOT |SUBMITTED |START |STOP |ANR in' "$work/frames" || true
                 grep -q 'OK (1 test)' "$work/result"
                 adb logcat -d -b events -s am_anr:I am_crash:I > "$work/events"
                 if grep -E 'am_(anr|crash).*com[.]stevexyz[.]solarmaster' "$work/events"; then exit 1; fi
                 if [[ $cold == true ]]; then
+                    [[ $(grep -c 'SUBMITTED ' "$work/frames") == 2 ]]
                     [[ $(grep -c 'PLOT ' "$work/frames") == 2 ]]
                     python3 native/qa/tab_summary.py "$work/frames"
                 else

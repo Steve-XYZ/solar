@@ -180,7 +180,13 @@ class TabTraceTest {
                     }
                     val plot = root.plot() ?: return true
                     if (plot.size.height <= 0) return true
-                    if (populated < 0) populated = uptimeMillis() - start
+                    if (populated < 0) {
+                        populated = uptimeMillis() - start
+                        // The initial submitted frame may still be clipped by the viewport.
+                        decor.viewTreeObserver.registerFrameCommitCallback {
+                            Log.i(log, "SUBMITTED $name ${uptimeMillis() - start} query=${(activity.application as LabApplication).model.store.queryTime.value}")
+                        }
+                    }
                     if (plot.boundsInWindow.height < plot.size.height - 1f) {
                         if (!scroll) {
                             val viewport = generateSequence(plot.parent) { it.parent }.first {
